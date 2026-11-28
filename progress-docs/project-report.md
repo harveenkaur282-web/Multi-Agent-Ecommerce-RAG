@@ -1589,7 +1589,19 @@ if session_id and sessions_table:
     )
 ```
 
-##### How local DynamoDB session storage complements AgentCore Memory
+##### Why this was added — and how it fits with WorkflowState and AgentCore Memory
+
+Before adding `DynamoDbSessionStorage`, the Orchestrator's conversation history (`orchestrator.messages`) lived strictly in Python memory. The moment a chat session closed or a serverless container restarted, the agent lost all recall of what had just been discussed. Neither of the two existing stores was meant to solve that gap:
+
+- **`WorkflowStateTable`** acts as a shared scratchpad between workers during a single request (storing the latest worker outputs with optimistic locking), not a chronological chat transcript.
+- **AgentCore Memory (`SESSION_SUMMARY`)** is built for asynchronous, high-level semantic summaries across sessions, rather than instant, exact turn-by-turn replay within the same conversation.
+
+Adding the `agent-sessions` table and plugging `DynamoDbSessionStorage` into Strands' `RepositorySessionManager` closed that gap in four practical ways:
+
+1. **Durable short-term recall across restarts:** Every user turn, tool call, and assistant reply is persisted under `pk = SESSION#<id>` with zero-padded sort keys (`MSG#OrchestratorAgent#00000000`, `00000001`, ...). When a brand-new process resumes `mem-demo-1`, Strands automatically rehydrates the prior transcript into `OrchestratorAgent`.
+2. **Noticeably faster resumed follow-ups (`36.9s → 5.6s`, roughly 6.6× faster):** In the `mem-demo-1` test, because the resumed Orchestrator already had the prior turn's context, it answered the follow-up question in `5.6s` without re-running `InventoryAgent` to look up `ORD-27176` again.
+3. **A clean three-tier memory model:** `WorkflowStateTable` coordinates workers inside a turn, `agent-sessions` preserves exact turn-by-turn conversation history across restarts, and AgentCore Memory (`SESSION_SUMMARY`) handles long-term cloud summaries.
+4. **Hands-off lifecycle management:** On-demand (`PAY_PER_REQUEST`) billing keeps idle cost near zero, and DynamoDB TTL (`ttl`) expires old sessions automatically after 7 days.
 
 | Dimension | DynamoDB `agent-sessions` (`DynamoDbSessionStorage`) | AgentCore Memory (`SESSION_SUMMARY`) |
 |---|---|---|

@@ -58,6 +58,20 @@ client connected to the Orchestrator, worker agents, and Knowledge Base nodes.
 
 ![X-Ray service map captured after the built-in test run](./screenshots/15-xray-service-map-after-built-in-test.png)
 
+## Key Observed Metrics & Standout Highlights
+
+All figures below come from captured test runs, CloudWatch dashboards, and AWS Console evidence in [screenshots/standout-suggestions-implemented/](./screenshots/standout-suggestions-implemented/README.md) and the [project report](./progress-docs/project-report.md).
+
+| Area | Observed Metric | What It Demonstrates |
+|---|---|---|
+| **Automated validation** | **120 / 120 (100%)** across Tasks 2–6 (**40 / 40** on Task 2) | Verified agent graph, Bedrock Guardrail v1, AgentCore Runtime (`READY`), AgentCore Memory (`ACTIVE`, 7-day retention), 3 S3-Vectors KBs, and X-Ray/CloudWatch config |
+| **Multi-agent RAG** | **5 agents** (Haiku 4.5 router + 4 Sonnet 4.5 workers) + **3 parallel KB retrievers** (`11.8s` fan-out across 1024-dim cosine S3 Vectors) | Tiered model routing (`temp=0.0` for deterministic routing) and concurrent `ThreadPoolExecutor` retrieval |
+| **Per-agent latency (CloudWatch)** | `CommunicationAgent` **~7.5s**, `RefundAgent` **~8.8s**, `InventoryAgent` **~10.5s**, `PolicyAgent` **~17s** | Custom `NovaMart/Agents` metrics highlight the latency profile of 3-KB RAG synthesis vs. direct DynamoDB lookups |
+| **Persistent DynamoDB session recall** | **36.9s → 5.6s** (**~6.6× faster**) on resumed session `mem-demo-1`; **12 items** (`META`, `AGENT`, 10 ordered `MSG` rows, **7-day TTL**) | Strands `DynamoDbSessionStorage(SessionRepository)` preserves exact turn-by-turn history across full process restarts, complementing AgentCore Memory (`SESSION_SUMMARY`) |
+| **Adversarial guardrail & governance** | **16-case** suite (**12/16 passed**, **4** edge-case findings, **0.84s** avg scan); **6-request** layered pipeline (**1.72s** avg, **3/3** adversarial blocks, **1** PII email anonymization, `KillSwitch` tripped after **3 violations in 60s**, **6/6** audit log entries); **3/3** live runtime adversarial blocks with X-Ray traces | Layered defense (`RateLimiter` → `KillSwitch` → Input/Output Guardrails → `MetricsDashboard` + `AuditLog`) with transparent safety-boundary reporting |
+
+![Completed NovaMart-MultiAgent-Observability CloudWatch dashboard](./screenshots/standout-suggestions-implemented/15-cloudwatch-dashboard-complete.png)
+
 ## Agent Architecture
 
 This diagram gives a quick view of the agent roles and how requests move through the system.
