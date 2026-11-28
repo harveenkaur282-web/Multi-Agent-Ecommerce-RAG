@@ -762,5 +762,5 @@ if __name__ == '__main__':
     elif score['earned'] >= score['possible'] * 0.7:
         print(f"  {Colors.YELLOW}{Colors.BOLD}Good progress! Review failed checks above.{Colors.RESET}")
     else:
-        print(f"  {Colors.RED}Keep going - re-read the TODO comments carefully.{Colors.RESET}")
+        print(f"  {Colors.RED}Keep going - review the implementation guidance carefully.{Colors.RESET}")
     print()

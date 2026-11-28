@@ -23,11 +23,17 @@ The orchestrator routes customer requests to specialist agents:
 
 The graph is a design reference, not a claim that the agents or runtime are already operational.
 
-## Example Request Flows
+## Example Request Flow
 
-These scenarios illustrate how different requests may route through the planned agents.
+This sequence diagram follows a sample return request through the orchestrator and specialist agents, including shared Workflow State reads and writes.
 
-![Example request flow scenarios](./diagrams/request-flow-scenarios.png)
+![Sequence diagram for a return request across the multi-agent workflow](./diagrams/request-flow-scenarios.png)
+
+## Workflow State Progression
+
+This conceptual diagram illustrates how agent results accumulate in the shared Workflow State item and how successful writes increment its version. The stage labels are explanatory, not persisted status values; not every request populates every agent field.
+
+![Conceptual Workflow State progression and version increments](./diagrams/workflow-state-progression.png)
 
 ## Infrastructure
 

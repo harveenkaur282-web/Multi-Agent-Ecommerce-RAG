@@ -1,32 +1,22 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Description: >
-  Initial project infrastructure for customer, order, and workflow-state tables,
-  policy documents, and Bedrock Knowledge Base vector storage.
+  Udacity Project - Enterprise Multi-Agent Architecture with Amazon Bedrock AgentCore
+  Infrastructure for DynamoDB, S3, S3 Vectors, IAM roles, and CloudWatch.
 
 Parameters:
   ProjectName:
     Type: String
     Default: udacity-agentcore
-    Description: Prefix used for resource names.
-
-# Application data and knowledge-base storage resources.
 Resources:
-  CustomersTable:
-    Type: AWS::DynamoDB::Table
-    Properties:
-      TableName: !Sub '${ProjectName}-customers'
-      BillingMode: PAY_PER_REQUEST
-      AttributeDefinitions:
-        - AttributeName: customer_id
-          AttributeType: S
-      KeySchema:
-        - AttributeName: customer_id
-          KeyType: HASH
+
+  # ─────────────────────────────────────────────
+  # DYNAMODB - Application Data
+  # ─────────────────────────────────────────────
 
   OrdersTable:
     Type: AWS::DynamoDB::Table
     Properties:
-      TableName: !Sub '${ProjectName}-orders'
+      TableName: !Sub ${ProjectName}-orders
       BillingMode: PAY_PER_REQUEST
       AttributeDefinitions:
         - AttributeName: customer_id
@@ -45,13 +35,27 @@ Resources:
         Enabled: true
       StreamSpecification:
         StreamViewType: NEW_AND_OLD_IMAGES
+
+  CustomersTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub ${ProjectName}-customers
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: customer_id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: customer_id
+          KeyType: HASH
+
   # Shared workflow state table.
-  # Each session has one record; application code can use a version attribute
-  # for optimistic locking.
+  # Each customer session gets one record here.
+  # Agents read and write to it as the orchestrator routes through them.
+  # version attribute enables optimistic locking (conditional writes).
   WorkflowStateTable:
     Type: AWS::DynamoDB::Table
     Properties:
-      TableName: !Sub '${ProjectName}-workflow-state'
+      TableName: !Sub ${ProjectName}-workflow-state
       BillingMode: PAY_PER_REQUEST
       AttributeDefinitions:
         - AttributeName: session_id
@@ -63,7 +67,10 @@ Resources:
         AttributeName: ttl
         Enabled: true
 
-  # Versioned, encrypted source documents for Bedrock Knowledge Bases.
+  # ─────────────────────────────────────────────
+  # S3 - Policy Documents (KB data source + deployment artifacts)
+  # ─────────────────────────────────────────────
+
   PolicyDocumentsBucket:
     Type: AWS::S3::Bucket
     Properties:
@@ -77,9 +84,17 @@ Resources:
           - ServerSideEncryptionByDefault:
               SSEAlgorithm: AES256
 
-  # S3 Vectors backing store. Add an index for each Knowledge Base as needed.
-  # The Returns index uses 1024-dimensional cosine vectors and stores chunk
-  # text in non-filterable metadata.
+  # ─────────────────────────────────────────────
+  # S3 VECTORS - Knowledge Base backing store (Task 5)
+  # ─────────────────────────────────────────────
+  # S3 Vectors is a separate service from general-purpose S3. A Bedrock
+  # Knowledge Base backed by S3 Vectors needs a *vector bucket* plus one
+  # *vector index* per Knowledge Base. All three are created here for selection
+  # in the Knowledge Base console wizard.
+  #
+  # Index settings match the Titan Embed Text v2 defaults used by the KBs:
+  #   dimension 1024, cosine distance, AMAZON_BEDROCK_TEXT non-filterable
+  #   (the chunk text is stored as metadata and must not be indexed).
 
   VectorStoreBucket:
     Type: AWS::S3Vectors::VectorBucket
@@ -99,7 +114,7 @@ Resources:
       MetadataConfiguration:
         NonFilterableMetadataKeys:
           - AMAZON_BEDROCK_TEXT
-  
+
   ShippingVectorIndex:
     Type: AWS::S3Vectors::Index
     Properties:
@@ -260,15 +275,12 @@ Resources:
       LogGroupName: !Sub /aws/bedrock/agentcore/${ProjectName}
       RetentionInDays: 14
 
-  # ─────────────────────────────────────────────
-# OUTPUTS - Display stack values and export named values for other stacks.
-# Exports can be imported by stacks in the same AWS account and Region.
-# They do not automatically populate config.py; application/deployment code
-# must explicitly retrieve or pass the values.
+
+# ─────────────────────────────────────────────
+# OUTPUTS - Exported for config.py to read
 # ─────────────────────────────────────────────
 Outputs:
 
-  # Table names are returned by !Ref for DynamoDB table resources.
   OrdersTableName:
     Value: !Ref OrdersTable
     Export:
@@ -289,8 +301,7 @@ Outputs:
     Export:
       Name: !Sub ${ProjectName}-PolicyBucket
 
-  # Select the bucket name and ARN when connecting a Knowledge Base to S3 Vectors.
-  # This repeats the same generated name expression used by VectorStoreBucket.
+  # S3 Vectors bucket *name* (select this in the Knowledge Base wizard)
   VectorStoreBucketName:
     Value: !Sub
       - '${ProjectName}-vectors-${AWS::AccountId}-${ShortUUID}'
@@ -303,7 +314,7 @@ Outputs:
     Export:
       Name: !Sub ${ProjectName}-VectorBucketArn
 
-  # Select the matching index name when configuring each policy Knowledge Base.
+  # One vector index per Knowledge Base (select the matching one per KB)
   ReturnsVectorIndexName:
     Value: returns-policy-index
     Export:
@@ -324,7 +335,6 @@ Outputs:
     Export:
       Name: !Sub ${ProjectName}-AgentCoreRoleArn
 
-  # Runtime logging can use this name after deployment code passes it in.
   AgentLogGroupName:
     Value: !Ref AgentLogGroup
     Export:

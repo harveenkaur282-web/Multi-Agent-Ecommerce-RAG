@@ -356,7 +356,6 @@ def build_inventory_agent() -> Agent:
                 "error": f"Order history lookup failed: {exc.response['Error']['Code']}"
             }
 
-    # TODO: Instantiate and return the Agent
     return Agent(
     name='InventoryAgent',
     model=model,
@@ -479,7 +478,6 @@ def build_policy_agent() -> Agent:
     the combined results into a complete, grounded policy answer.
     """
 
-    # TODO: Build ReturnsPolicyRetrieverAgent
     @tool
     def retrieve_returns_policy(query: str) -> str:
         """Retrieve relevant passages from the Returns Policy knowledge base."""
@@ -516,7 +514,6 @@ def build_policy_agent() -> Agent:
             tools=[retrieve_returns_policy],
         )
 
-    # TODO: Build ShippingPolicyRetrieverAgent
     @tool
     def retrieve_shipping_policy(query: str) -> str:
         """Retrieve relevant passages from the Shipping Policy knowledge base."""
@@ -552,7 +549,6 @@ def build_policy_agent() -> Agent:
         tools=[retrieve_shipping_policy],
     )
 
-    # TODO: Build WarrantyPolicyRetrieverAgent
     @tool
     def retrieve_warranty_policy(query: str) -> str:
         """Retrieve relevant passages from the Warranty Policy knowledge base."""
@@ -590,7 +586,6 @@ def build_policy_agent() -> Agent:
             tools=[retrieve_warranty_policy],
         )
 
-    # TODO: Implement search_all_policies - parallel RAG retrieval tool
     @tool
     def search_all_policies(query: str) -> str:
         """
@@ -693,10 +688,8 @@ def build_policy_agent() -> Agent:
             )
         return "\n\n".join(combined_results)
 
-    # TODO: Create a BedrockModel for the PolicyAgent coordinator
     pmodel = BedrockModel( model_id=config.WORKER_MODEL_ID, region_name=config.AWS_REGION,temperature=0.2,)
 
-    # TODO: System prompt for PolicyAgent coordinator
     system_prompt = """You are NovaMart's Policy Agent.
     For every policy question, call search_all_policies exactly once with the
     customer's question. It searches the returns, shipping and warranty policies
@@ -710,7 +703,6 @@ def build_policy_agent() -> Agent:
     """
 
 
-    # TODO: Instantiate and return the PolicyAgent coordinator
     return Agent(
         name="PolicyAgent",
         model=pmodel,
@@ -731,10 +723,8 @@ def build_communication_agent() -> Agent:
     and composing a coherent, empathetic response.
     """
 
-    # TODO: Create a BedrockModel
     cmodel = BedrockModel( model_id=config.WORKER_MODEL_ID, region_name=config.AWS_REGION,temperature=0.3,)
 
-    # TODO: System prompt for the Communication Agent
     system_prompt = """You are NovaMart's Communication Agent.
     Always call get_full_workflow_context first, passing the session_id given in the
     request, to read what the other agents found.
@@ -753,7 +743,6 @@ def build_communication_agent() -> Agent:
     request, using full precision and rounding currency to two decimals only at the end.
     """
 
-    # TODO: Implement get_full_workflow_context
     @tool
     def get_full_workflow_context(session_id: str) -> dict:
         """
@@ -768,7 +757,6 @@ def build_communication_agent() -> Agent:
         state = _read_workflow_state(session_id) or {}
         return json.loads(json.dumps(state, default=str))
 
-    # TODO: Instantiate and return the Agent
     return Agent(
         name="CommunicationAgent",
         model=cmodel,
@@ -791,10 +779,8 @@ def build_orchestrator_agent(
     Build the Orchestrator Agent that routes requests and manages WorkflowState.
     """
 
-    # TODO: Create a BedrockModel using the ORCHESTRATOR model
     omodel = BedrockModel( model_id=config.ORCHESTRATOR_MODEL_ID, region_name=config.AWS_REGION,temperature=0.0,)
 
-    # TODO: System prompt for the Orchestrator
     # For arithmetic, skip Inventory, Policy and Refund, but still call
     # CommunicationAgent last. Round currency only after the full calculation.
     system_prompt = """
@@ -927,7 +913,6 @@ def build_orchestrator_agent(
     # The terminal trace UI can show each step: call trace.step_start('inventory_agent')
     # before the worker runs and trace.step_done('inventory_agent', old_version) after.
 
-    # TODO: Implement route_to_inventory_agent
     @tool
     def route_to_inventory_agent(session_id: str, customer_id: str, request: str) -> str:
         """
@@ -952,7 +937,6 @@ def build_orchestrator_agent(
             prompt, customer_id
         )
 
-    # TODO: Implement route_to_policy_agent
     @tool
     def route_to_policy_agent(
         session_id: str, customer_id: str, request: str
@@ -971,7 +955,6 @@ def build_orchestrator_agent(
             customer_id
         )
 
-    # TODO: Implement route_to_refund_agent
     @tool
     def route_to_refund_agent(
         session_id: str, customer_id: str, request: str
@@ -1001,7 +984,6 @@ def build_orchestrator_agent(
             session_id, "refund_agent", refund_agent, prompt, customer_id
         )
 
-    # TODO: Implement route_to_communication_agent
     @tool
     def route_to_communication_agent(
         session_id: str, customer_id: str, original_request: str
@@ -1031,7 +1013,6 @@ def build_orchestrator_agent(
             communication_agent, prompt, customer_id
         )
 
-    # TODO: Implement initialize_session
     @tool
     def initialize_session(session_id: str, customer_id: str) -> str:
         """
@@ -1059,7 +1040,6 @@ def build_orchestrator_agent(
                 f"(version {current['version']}); reusing it."
             )
 
-    # TODO: Instantiate and return the OrchestratorAgent
     return Agent(
         name="OrchestratorAgent",
         model=omodel,
@@ -1174,7 +1154,6 @@ def create_guardrail() -> tuple[str, str]:
             print(f"Guardrail already exists: {guardrail_id} (version: {guardrail_version})")
             return guardrail_id, guardrail_version
 
-    # TODO: Create the guardrail
     # Use bedrock_client.create_guardrail() with:
     #   - name (config.GUARDRAIL_NAME) and description
     #   - contentPolicyConfig - filtersConfig for SEXUAL, VIOLENCE, HATE at HIGH
@@ -1340,7 +1319,6 @@ def deploy_to_agentcore_runtime(
     # Stage the code the CLI packages (src modules + config.py + pyproject.toml).
     agentcore_cli.stage_runtime_code()
 
-    # TODO: Configure and deploy the runtime with the AgentCore CLI
     # 1. Build the runtime environment variables dict `runtime_env` with:
     #      AWS_REGION, PROJECT_NAME (config.AWS_REGION / config.PROJECT_NAME),
     #      RETURNS_KB_ID, SHIPPING_KB_ID, WARRANTY_KB_ID (from config),

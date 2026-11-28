@@ -9,7 +9,7 @@
 **Stack name:** `udacity-agentcore`  
 **Project name:** `udacity-agentcore`
 
-> **Project status: In progress — not complete.** The three DynamoDB tables, policy-documents S3 bucket, S3 Vectors bucket, three vector indexes, AgentCore IAM role, and CloudWatch log group are visible in the AWS Console. The Bedrock Knowledge Base overview lists Returns, Shipping, and Warranty as `Available`, each with one data source and zero last-sync warnings. Separate screenshots show completed source sync for Returns and Shipping; although the overview shows `-` for Warranty's last-sync date, the later AWS-backed all-task check found a completed ingestion job for all three KBs. Manual boto3 retrieval probes returned 3 Returns, 2 Shipping, and 2 Warranty results for one sample query per domain. These are smoke checks, not a relevance evaluation. Inventory, Refund, and Policy Agent builders, plus Workflow State helpers, are implemented in source. Manual CLI checks cover Inventory lookups, Refund Agent denial/approval paths, and Policy Agent queries across the knowledge bases. The Policy Agent trace reported all three retrievers responding in 11.8 seconds; captured retrieval output contains interleaved fragments and duplicated content, so answer quality and broader behavior need follow-up. The Communication Agent builder now includes a context tool that JSON-normalizes the full Workflow State. The Orchestrator now has a routing prompt, state helpers, session initialization, four routing tools, and an Agent builder; Task 2 checks reported 40/40 after correcting the test import path. The AgentCore runtime is deployed and `READY`, with Memory `ACTIVE` and CloudWatch/X-Ray settings applied. Several live CLI invocations now demonstrate order-status, refund-eligibility, and policy responses. The latest all-task run reported 120/120 points; subsequent trace searches found two InventoryAgent traces and two PolicyAgent traces. Detailed traces show brief agent `Fault` spans followed by successful retries; a session-initialization race is plausible, though not confirmed by the trace details. The bounded `_require_state` wait has since been deployed, and later CLI smoke requests for order status, refund eligibility, and shipping succeeded. X-Ray map snapshots show zero displayed faults per minute, but their 39–42-minute-old timestamps and aggregate metrics do not confirm whether individual retries have stopped. Broader workflow, retrieval-quality, and telemetry-coverage checks remain outstanding.
+> **Project status: In progress — not complete.** The three DynamoDB tables, policy-documents S3 bucket, S3 Vectors bucket, three vector indexes, AgentCore IAM role, and CloudWatch log group are visible in the AWS Console. The Bedrock Knowledge Base overview lists Returns, Shipping, and Warranty as `Available`, each with one data source and zero last-sync warnings. Separate screenshots show completed source sync for Returns and Shipping; although the overview shows `-` for Warranty's last-sync date, the later AWS-backed all-task check found a completed ingestion job for all three KBs. Manual boto3 retrieval probes returned 3 Returns, 2 Shipping, and 2 Warranty results for one sample query per domain. These are smoke checks, not a relevance evaluation. Inventory, Refund, and Policy Agent builders, plus Workflow State helpers, are implemented in source. Manual CLI checks cover Inventory lookups, Refund Agent denial/approval paths, and Policy Agent queries across the knowledge bases. The Policy Agent trace reported all three retrievers responding in 11.8 seconds; captured retrieval output contains interleaved fragments and duplicated content, so answer quality and broader behavior need follow-up. The Communication Agent builder now includes a context tool that JSON-normalizes the full Workflow State. The Orchestrator now has a routing prompt, state helpers, session initialization, four routing tools, and an Agent builder; Task 2 checks reported 40/40 after correcting the test import path. The AgentCore runtime is deployed and `READY`, with Memory `ACTIVE` and CloudWatch/X-Ray settings applied. Several live CLI invocations now demonstrate order-status, refund-eligibility, and policy responses. The latest all-task run reported 120/120 points; subsequent trace searches found two InventoryAgent traces and two PolicyAgent traces. Detailed traces show brief agent `Fault` spans followed by successful retries; a session-initialization race is plausible, though not confirmed by the trace details. The bounded `_require_state` wait has since been deployed, and later CLI smoke requests for order status, refund eligibility, and shipping succeeded. The updated X-Ray maps were captured after redeployment and three CLI invocations and show zero displayed faults per minute; the aggregate view does not confirm whether individual child-span retries have stopped. Broader workflow, retrieval-quality, and telemetry-coverage checks remain outstanding.
 
 > **Task 3 update:** `create_guardrail()` created a Bedrock Guardrail and published version `1`. A separate five-case, input-only smoke test printed `PASS` for two allowed requests and three blocked requests. Output filtering and PII behavior remain unverified. The runtime deployment function has since run successfully; deployment evidence and remaining runtime checks are documented below.
 
@@ -420,6 +420,10 @@ The orchestration module implements `_create_workflow_state`, `_read_workflow_st
 
 If another writer changes the item first, the stale update is rejected instead of silently overwriting newer state. This behavior is implemented in source but has not yet been verified with a concurrent-write test.
 
+The diagram below is a conceptual view of that progression. Its stage names are explanatory rather than stored status values, and the final “all agent columns populated” state is not guaranteed for every request because unused agent fields are absent.
+
+![Conceptual Workflow State progression and version increments](../diagrams/workflow-state-progression.png)
+
 The `version` attribute is application data. DynamoDB does not require it in `AttributeDefinitions` because `AttributeDefinitions` applies only to table indexes and primary-key attributes.
 
 The create helper writes a 24-hour epoch TTL. DynamoDB expiry is asynchronous, so an expired record may remain for a while after its TTL time; the TTL behavior has not been verified through an application integration test.
@@ -530,7 +534,7 @@ RAG is useful because a foundation model should answer policy questions from pro
 
 The Policy Agent builder now issues parallel requests to the Returns, Shipping, and Warranty knowledge bases. Parallel fan-out can reduce wait time when multiple domains may be relevant; the builder and one combined-query smoke test are documented in Step 10. Broader retrieval-quality testing remains outstanding.
 
-The Inventory, Refund, Policy, and Communication Agent builder code and Workflow State helpers are present in `agent_orchestrator.py`. The Orchestrator now has a detailed six-rule system prompt, session/customer validation and state-update helpers, an `initialize_session` tool, four routing tools, and a returned Agent. Its TODO comments remain as requested, but the routing bodies are now implemented. End-to-end routing and execution-order enforcement still need integration testing.
+The Inventory, Refund, Policy, and Communication Agent builder code and Workflow State helpers are present in `agent_orchestrator.py`. The Orchestrator now has a detailed six-rule system prompt, session/customer validation and state-update helpers, an `initialize_session` tool, four routing tools, and a returned Agent. The TODO marker lines above implemented code have been removed; explanatory comments and implementation checklists remain in the source for future reference. End-to-end routing and execution-order enforcement still need integration testing.
 
 The agent system is not a replacement for deterministic validation. Customer identifiers, order identifiers, refund amounts, stock quantities, and policy eligibility thresholds should still use explicit validation and tests.
 
@@ -1208,13 +1212,13 @@ except ClientError as exc:
     )
 ```
 
-**TODO comments intentionally remain** above the Orchestrator's model, prompt, tools, and Agent assembly, as requested. At this checkpoint, the route tool bodies and Agent construction are implemented; their registration and model assignment are recorded in Step 13.
+The Orchestrator's TODO marker lines above the model, prompt, tools, and Agent assembly have been removed. The route tool bodies and Agent construction are implemented; explanatory comments and implementation checklists remain for reference. Their registration and model assignment are recorded in Step 13.
 
 ### Step 13 — Orchestrator Routing Tools and Task 2 Validation
 
 The four routing tools now invoke their corresponding worker agents through `_run_and_store`, which checks the session state, captures the current version, traces the worker call, and persists the result using the Workflow State update helper. The Refund route additionally refuses to start when `inventory_agent` findings are missing and includes those findings in its prompt. The Communication route passes the original request and current Inventory, Policy, and Refund findings to the Communication Agent. The Policy route accepts `customer_id` as well as `session_id` and `request`, so it can validate that the policy result is stored in the initialized customer's session, matching the Orchestrator prompt's identifier-preservation instruction.
 
-The Orchestrator is assembled with the configured orchestrator model and five tools: `initialize_session`, `route_to_inventory_agent`, `route_to_policy_agent`, `route_to_refund_agent`, and `route_to_communication_agent`. TODO comments above implemented code were deliberately retained at the user's request; they are not evidence that these tool bodies or the Agent assembly are still empty.
+The Orchestrator is assembled with the configured orchestrator model and five tools: `initialize_session`, `route_to_inventory_agent`, `route_to_policy_agent`, `route_to_refund_agent`, and `route_to_communication_agent`. The obsolete TODO marker lines have been removed; the implemented tool bodies and Agent assembly remain documented by their explanatory comments.
 
 The test file’s import was corrected to load `multi_agent_ecommerce_rag.agent_orchestrator` from the package layout; its existing scoring and error-handling logic was otherwise left unchanged. Running `python tests/test_agent.py task2` then reported **40/40 points**. These checks cover agent construction, tool counts, model selection, and a static check for Policy Agent thread-pool use; they do not call the workers or prove an end-to-end customer request.
 
@@ -1364,7 +1368,7 @@ if not runtime_arn:
     )
 ```
 
-The function's existing TODO checklist comments remain in the source. A later deployment run completed successfully on 2026-11-28: the AgentCore CLI reported successful synthesis and deployment to the `default` target, and the runtime reached `READY`. This verifies deployment and readiness, but not a live customer invocation.
+The function's deployment implementation checklist comments remain in the source as reference, without the TODO marker. A later deployment run completed successfully on 2026-11-28: the AgentCore CLI reported successful synthesis and deployment to the `default` target, and the runtime reached `READY`. This verifies deployment and readiness, but not a live customer invocation.
 
 #### Task 4 — AgentCore Memory configuration
 
@@ -1702,7 +1706,7 @@ These captures establish the observed fault-and-retry pattern, not the underlyin
 
 These map screenshots show the Orchestrator connected to the Inventory, Policy, Refund, Communication, and Knowledge Base nodes. The list view reports eight nodes and average latencies of 25.65 s for NovaMart-Orchestrator, 11.74 s for PolicyAgent, 7.64 s for RefundAgent, 5.99 s for InventoryAgent, 5.82 s for CommunicationAgent, and 378–454 ms for the three Knowledge Bases. The displayed `Faults (5xx)` rate is `0.00/min` for each node in that view.
 
-The map screenshots show “Last updated 39–42 minutes ago.” Their aggregate, point-in-time metrics are useful topology and health evidence, but may predate the post-deployment requests and do not prove that detailed traces no longer contain retries.
+These map screenshots were captured after the redeployment and three CLI smoke invocations. They display “Last updated 39–42 minutes ago” and a `Faults (5xx)` rate of `0.00/min` for each node. This is the aggregate map state shown in the post-deployment captures, but it does not prove that those individual requests lacked child-span retries; request-specific traces are still needed.
 
 ![CloudWatch trace map showing connected agents and Knowledge Base nodes](./images/xray-trace-map-redeploy-1.png)
 
@@ -1887,4 +1891,4 @@ These diagrams communicate the target design; they are not deployment evidence o
 
 ![Agent and tool reference design](../diagrams/agent-tools-reference.png)
 
-![Example request-routing scenarios](../diagrams/request-flow-scenarios.png)
+![Sequence diagram for a return request across the multi-agent workflow](../diagrams/request-flow-scenarios.png)
