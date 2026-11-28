@@ -325,8 +325,3 @@ little different. There isn't a separate flat copy.
 ## Project Report
 
 - [Complete project report](./progress-docs/project-report.md)
-
-## Related References
-
-- [Agent architecture and roles](./agents%26tools_reference.md)
-- [Consolidated theory and interview preparation](./progress-docs/project-report.md)

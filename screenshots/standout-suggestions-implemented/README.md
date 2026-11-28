@@ -1,6 +1,6 @@
-# Standout Suggestions Implemented — Adversarial Guardrail Validation & Layered Governance
+# Additional Features & Validation Evidence
 
-This folder contains evidence for the recommended standout stretch: running adversarial inputs (competitor mentions, legal threats, prompt-injection attempts, PII, and harmful content) against the Bedrock Guardrail and deployed AgentCore Runtime, plus demonstrating the layered governance pipeline (`RateLimiter` → `KillSwitch` → Input Guardrail → Agent → Output Guardrail → `MetricsDashboard` + `AuditLog`).
+This folder holds screenshots for the extra features I built on top of the core NovaMart pipeline: adversarial guardrail testing with a layered governance wrapper, persistent DynamoDB chat memory (`agent-sessions`), a custom CloudWatch observability dashboard, and a local Streamlit web UI.
 
 ## 1. 16-Case Bedrock Guardrail Suite
 
