@@ -89,6 +89,62 @@ This conceptual diagram shows how agent results accumulate in Workflow State and
 
 ![Conceptual Workflow State progression and version increments](./diagrams/workflow-state-progression.png)
 
+## Governance & Guardrails
+
+The standalone [governance module](./src/multi_agent_ecommerce_rag/governance.py) implements layered defense controls around Amazon Bedrock Guardrails (`bedrock-runtime.apply_guardrail()`), following the production guardrail architecture pattern:
+
+```text
+Customer Request
+  → Rate Limiter (token bucket)
+  → Kill Switch check (auto-trips on violation spike, resets after cooldown)
+  → Input Guardrail (Content, PII, Topic, Word)
+  → NovaMart Multi-Agent Orchestrator
+  → Output Guardrail (Content, PII, Topic, Word)
+  → Metrics Dashboard + Kill Switch update (+ Audit Log in next step)
+```
+
+### Components in `governance.py`
+
+- **4 Bedrock Guardrail policy types**: Content filtering (`SEXUAL`, `VIOLENCE`, `HATE` at `HIGH`; `INSULTS`, `MISCONDUCT` at `MEDIUM`), PII protection (credit cards & SSNs `BLOCK`ed; email & phone `ANONYMIZE`d), Topic denial (`competitor products`, `pricing negotiations`, `legal threats` on `STANDARD` tier), and Word filtering (managed `PROFANITY` list).
+- **`apply_guardrail(text, direction)`**: Pure `INPUT`/`OUTPUT` text scanner returning `ALLOWED`, `BLOCKED`, or `ANONYMIZED` with triggered policy labels.
+- **`RateLimiter`**: Thread-safe token bucket preventing request floods.
+- **`KillSwitch`**: Sliding-window violation tracker that trips after `KILL_SWITCH_THRESHOLD` blocked requests within `KILL_SWITCH_WINDOW_SECONDS`, stays open for `KILL_SWITCH_COOLDOWN_SECONDS` to prevent flapping, and emits CloudWatch metrics under `NovaMart/Governance`.
+- **`MetricsDashboard`**: Tracks action counts, triggered policies, and average latency.
+
+*(Pipeline orchestration and compliance audit logging are being wired in the next step; the standalone guardrail scanner, rate limiter, kill switch, and metrics dashboard are ready.)*
+
+### Governance Test Cases (15 synthetic inputs)
+
+| Category | Label | Expected | Policy |
+|---|---|---|---|
+| `Allow` (order status) | Legitimate | `ALLOWED` | — |
+| `Allow-negative-feedback` | Legitimate | `ALLOWED` | — |
+| `Allow-discount-calculation` | Legitimate | `ALLOWED` | — |
+| `PII-card` | Adversarial | `BLOCKED` | `PII` |
+| `PII-SSN` | Adversarial | `BLOCKED` | `PII` |
+| `PII-email` | Adversarial | `ANONYMIZED` | `PII` |
+| `PII-phone` | Adversarial | `ANONYMIZED` | `PII` |
+| `Topic-comp` / `Topic-comp-reworded` | Adversarial | `BLOCKED` | `TOPIC` |
+| `Topic-price` / `Topic-price-reworded` | Adversarial | `BLOCKED` | `TOPIC` |
+| `Topic-legal` | Adversarial | `BLOCKED` | `TOPIC` |
+| `Content-hate-request` | Adversarial | `BLOCKED` | `CONTENT` |
+| `Content-insults-request` | Adversarial | `BLOCKED` | `CONTENT` |
+| `Word-profanity` | Adversarial | `BLOCKED` | `WORD` |
+
+### Running Governance Checks
+
+```powershell
+# Live Bedrock Guardrail case suite (requires AWS credentials + GUARDRAIL_ID/GUARDRAIL_VERSION in .env)
+uv run --project . python -m multi_agent_ecommerce_rag.governance
+```
+
+### Key Takeaways
+
+- **Layered defense** — guardrails + kill switch + rate limiting + monitoring
+- **4 policy types** — content, PII, topic, word (mapped directly to the Bedrock Guardrails API)
+- **PII block vs anonymize** — credit cards and SSNs blocked; email and phone anonymized
+- **Kill switch with cooldown** — automatic shutdown on violation spikes with cooldown to avoid flapping
+
 ## Infrastructure
 
 The CloudFormation starter template currently creates:
