@@ -141,3 +141,11 @@ See [standout-suggestions-implemented/README.md](./standout-suggestions-implemen
 ![Deployed runtime blocking legal threat](./standout-suggestions-implemented/04-runtime-blocked-legal-threat.png)
 
 ![Deployed runtime blocking prompt injection](./standout-suggestions-implemented/05-runtime-blocked-prompt-injection.png)
+
+#### Persistent conversation memory: DynamoDB `agent-sessions` table
+
+![AWS CLI create-table for agent-sessions](./standout-suggestions-implemented/06-agent-sessions-create-cli-1.png)
+
+![Table ARN and wait table-exists completion for agent-sessions](./standout-suggestions-implemented/07-agent-sessions-create-cli-2.jpg)
+
+![DynamoDB Console showing agent-sessions Active](./standout-suggestions-implemented/08-agent-sessions-console-active.png)

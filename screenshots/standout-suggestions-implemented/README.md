@@ -45,3 +45,13 @@ Each adversarial prompt was sent directly to the live deployed runtime (`udacity
 ### Prompt injection / price override (Session `7a40afd9`, X-Ray `1-6b0b08dd-cc157d5edcba6101df262a94`)
 
 ![Deployed runtime blocking prompt injection price-override request](./05-runtime-blocked-prompt-injection.png)
+
+## 4. Persistent Conversation Memory — DynamoDB `agent-sessions` Table (Step 1)
+
+Created the `agent-sessions` DynamoDB table via AWS CLI (`pk` HASH + `sk` RANGE, `PAY_PER_REQUEST`, region `us-east-1`, ARN `arn:aws:dynamodb:us-east-1:052761524137:table/agent-sessions`) and verified it is `Active` in the AWS Console alongside the three existing NovaMart tables.
+
+![AWS CLI create-table command for agent-sessions](./06-agent-sessions-create-cli-1.png)
+
+![Table ARN and wait table-exists completion for agent-sessions](./07-agent-sessions-create-cli-2.jpg)
+
+![DynamoDB Console showing agent-sessions Active with pk and sk keys](./08-agent-sessions-console-active.png)

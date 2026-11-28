@@ -1444,6 +1444,16 @@ Three adversarial categories (competitor mention, legal threat, and prompt-injec
 
 ![Deployed runtime blocking prompt injection price override](./images/runtime-blocked-prompt-injection.png)
 
+#### Persistent Conversation Memory — DynamoDB `agent-sessions` Table (Standout Stretch, Step 1)
+
+To support turn-by-turn conversation recall across chat restarts alongside AgentCore Memory (`SESSION_SUMMARY`), the `agent-sessions` DynamoDB table was created via the AWS CLI in `us-east-1` with a composite single-table key schema (`pk` HASH, `sk` RANGE) and `PAY_PER_REQUEST` billing (`arn:aws:dynamodb:us-east-1:052761524137:table/agent-sessions`). `aws dynamodb wait table-exists` completed cleanly, and the DynamoDB Console lists `agent-sessions` as `Active` alongside `udacity-agentcore-customers`, `udacity-agentcore-orders`, and `udacity-agentcore-workflow-state`.
+
+![AWS CLI create-table command for agent-sessions](./images/agent-sessions-create-cli-1.png)
+
+![Table ARN and wait table-exists completion for agent-sessions](./images/agent-sessions-create-cli-2.jpg)
+
+![DynamoDB Console showing agent-sessions Active with pk and sk keys](./images/agent-sessions-console-active.png)
+
 #### Runtime deployment implementation and result
 
 `deploy_to_agentcore_runtime()` now assembles the runtime environment, writes the runtime settings through `agentcore_cli.configure_runtime()`, invokes the AgentCore CLI deployment, reads the recorded ARN, and waits for the runtime to become `READY`:
