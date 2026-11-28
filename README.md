@@ -4,6 +4,25 @@ NovaMart is a customer-support system built on AWS with the Strands Agents SDK a
 
 ![NovaMart Multi-Agent E-commerce RAG Demo](./screenshots/novamart-demo-showcase.gif?v=2)
 
+## Agent Architecture
+
+This diagram gives a quick view of the agent roles and how requests move through the system.
+
+![Agent architecture graph](./diagrams/agent-architecture.png)
+
+The orchestrator routes customer requests to specialist agents:
+
+| Component | Responsibility |
+|---|---|
+| Orchestrator | Classify and route requests; coordinate shared workflow state |
+| Inventory agent | Retrieve customer and order information |
+| Policy agent | Coordinate parallel retrieval from Returns, Shipping, and Warranty knowledge bases |
+| Refund agent | Evaluate return/refund eligibility |
+| Communication agent | Compose the final customer-facing response |
+| Workflow State table | Persist session state shared across agents |
+
+The diagram is an overview of the architecture, not proof that every request follows the same path. See the project report for routing and validation details.
+
 ### Quick Links
 
 - **Validation results (120/120):** [02-tasks-passed-120-of-120.png](./screenshots/02-tasks-passed-120-of-120.png)
@@ -82,25 +101,6 @@ These numbers come from the test runs, CloudWatch dashboard, and AWS Console cap
 I also added a local Streamlit frontend ([app.py](./app.py)) that calls the deployed AgentCore Runtime (`invoke_agent()`) and displays each response with its latency and X-Ray trace ID (`uv run --with streamlit streamlit run app.py`).
 
 ![NovaMart Streamlit customer support UI](./screenshots/standout-suggestions-implemented/16.2-streamlit-order-status.jpg)
-
-## Agent Architecture
-
-This diagram gives a quick view of the agent roles and how requests move through the system.
-
-![Agent architecture graph](./diagrams/agent-architecture.png)
-
-The orchestrator routes customer requests to specialist agents:
-
-| Component | Responsibility |
-|---|---|
-| Orchestrator | Classify and route requests; coordinate shared workflow state |
-| Inventory agent | Retrieve customer and order information |
-| Policy agent | Coordinate parallel retrieval from Returns, Shipping, and Warranty knowledge bases |
-| Refund agent | Evaluate return/refund eligibility |
-| Communication agent | Compose the final customer-facing response |
-| Workflow State table | Persist session state shared across agents |
-
-The diagram is an overview of the architecture, not proof that every request follows the same path. See the project report for routing and validation details.
 
 ## Example Request Flow
 
