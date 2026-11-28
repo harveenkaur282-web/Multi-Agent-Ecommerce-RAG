@@ -205,9 +205,9 @@ CustomersTable:
 
 The customer table was the first deployed application-data resource (commit `dcf39cd`). The CloudFormation resource view below confirms the table definition is part of the stack; the DynamoDB view shows the table. The later seeded item scan appears in the data-seeding step in section 11.
 
-![Customer DynamoDB resource in CloudFormation](./images/milestone-01-cloudformation-resources.png)
+![Customer DynamoDB resource in CloudFormation](./images/cloudformation-customers-table-resource.png)
 
-![Customer DynamoDB table in the AWS Console](./images/milestone-01-dynamodb-table.png)
+![Customer DynamoDB table in the AWS Console](./images/dynamodb-customers-table-console.png)
 
 ### How It Works
 
@@ -305,11 +305,11 @@ OrdersTable:
 
 The Orders table was added in commit `9b48c23`. The CloudFormation and DynamoDB views immediately below show its resource and key/billing configuration; the TTL view documents its expiration setting. The populated-item scan appears with the seed-data evidence in section 11.
 
-![Orders table CloudFormation resource](./images/milestone-02-cloudformation-resources.png)
+![Orders table CloudFormation resource](./images/cloudformation-orders-table-resource.png)
 
-![Orders table key and settings in the AWS Console](./images/milestone-02-dynamodb-orders.png)
+![Orders table key and settings in the AWS Console](./images/dynamodb-orders-table-console.png)
 
-![Orders table TTL and additional settings](./images/milestone-02-dynamodb-settings.png)
+![Orders table TTL and additional settings](./images/dynamodb-orders-table-settings.png)
 
 The key design supports both:
 
@@ -387,7 +387,7 @@ WorkflowStateTable:
 
 The Workflow State table was added in commit `8593507`. Its CloudFormation resource view is shown here; it proves the table's stack resource, not that application sessions have been written to it.
 
-![Workflow State table resource in CloudFormation](./images/milestone-03-cloudformation-resources.png)
+![Workflow State table resource in CloudFormation](./images/cloudformation-workflow-state-resource.png)
 
 `session_id` is the partition key. Each session has one workflow-state item.
 

@@ -16,6 +16,7 @@ below. The source paths reflect the package layout used in this repository.
 |---|---|---|
 | Agents and routing | [Agent builders, tools, and WorkflowState](./src/multi_agent_ecommerce_rag/agent_orchestrator.py); model IDs in [config.py](./config.py) | Run `uv run python tests/test_agent.py task2`. The latest local run passed 40/40. It checks agent construction, tool counts, model selection, and the parallel-retrieval pattern. |
 | Runtime and Guardrails | Guardrail and deployment functions in [agent_orchestrator.py](./src/multi_agent_ecommerce_rag/agent_orchestrator.py); deployment wrapper in [agentcore_cli.py](./src/multi_agent_ecommerce_rag/agentcore_cli.py) | Run `uv run python tests/test_agent.py task3` with AWS access. Evidence: [AgentCore Runtime in the AWS console](./progress-docs/images/agentcore-agents-console.png), [runtime deployment output](./screenshots/04-runtime-deployment-complete.png), [Guardrail status](./screenshots/06-guardrail-ready.png), and an [allowed math request](./screenshots/09-math-guardrail-allowed.png). |
+| Governance wrapper | Standalone [governance module](./src/multi_agent_ecommerce_rag/governance.py) guardrail scanner with expected-action cases | Run `uv run python -m unittest discover -s tests -p test_governance.py` for mocked offline tests. Run `uv run python -m multi_agent_ecommerce_rag.governance` for live Bedrock checks; this requires AWS credentials and `GUARDRAIL_ID` / `GUARDRAIL_VERSION`. The wrapper is not currently wired into the deployed Orchestrator. |
 | Memory and policy retrieval | Memory and PolicyAgent setup in [agent_orchestrator.py](./src/multi_agent_ecommerce_rag/agent_orchestrator.py); Knowledge Base helper in [bedrock_kb_retrieval.py](./src/multi_agent_ecommerce_rag/bedrock_kb_retrieval.py) | Run `uv run python tests/test_agent.py task4` and `task5` with AWS access. Evidence: [Memory active](./screenshots/05-runtime-memory-active.png), [Returns, Shipping, and Warranty Knowledge Bases in the AWS console](./screenshots/03-knowledge-bases-available.png), and [KB validation results](./progress-docs/images/validation-knowledge-bases.png). |
 | Logging and tracing | Configuration in [agent_orchestrator.py](./src/multi_agent_ecommerce_rag/agent_orchestrator.py); tracing helpers in [agent_observability.py](./src/multi_agent_ecommerce_rag/agent_observability.py) | Run `uv run python tests/test_agent.py task6` with AWS access. The map below was captured after the built-in test run. |
 
@@ -178,6 +179,7 @@ resolved versions. After changing dependencies, run `uv lock` and `uv sync`.
 | `agentcore/` | AgentCore CLI configuration and CDK deployment scaffold |
 | `diagrams/` | Architecture and request-flow diagrams |
 | `src/multi_agent_ecommerce_rag/` | Packaged Python implementation of the agents, tools, and runtime entry point |
+| `src/multi_agent_ecommerce_rag/governance.py` | Standalone Bedrock Guardrail wrapper and manual policy cases |
 | `smoke/` | Manual smoke-test scripts for Refund Agent and Guardrail checks |
 | `tests/` | Project and AWS-backed validation checks |
 | `progress-docs/` | Project report and deployment evidence |

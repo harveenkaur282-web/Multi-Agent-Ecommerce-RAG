@@ -1,7 +1,9 @@
-"""Standalone Bedrock Guardrail governance wrapper and policy checks."""
-
 import logging
+import math
 import os
+import threading
+import time
+from collections import Counter
 from collections.abc import Mapping
 from typing import Any, Literal, TypedDict
 
@@ -23,6 +25,84 @@ class GovernanceResult(TypedDict):
     action: Literal["ALLOWED", "BLOCKED", "ANONYMIZED"]
     policies: list[str]
     text: str | None
+
+
+class RateLimiter:
+    """Token bucket: ``rate`` tokens refill per second, up to ``burst`` stored."""
+
+    def __init__(self, rate_per_sec: float = 5, burst: int = 10) -> None:
+        if not math.isfinite(rate_per_sec) or rate_per_sec <= 0:
+            raise ValueError("rate_per_sec must be a positive finite number.")
+        if burst < 1:
+            raise ValueError("burst must be at least 1.")
+
+        self.rate = rate_per_sec
+        self.burst = burst
+        self.tokens = float(burst)
+        self.last_refill = time.monotonic()
+        self._lock = threading.Lock()
+
+    def allow_request(self) -> bool:
+        """Take one token if available. Returns True if the request may proceed."""
+        with self._lock:
+            now = time.monotonic()
+            elapsed = max(0.0, now - self.last_refill)
+            self.tokens = min(
+                float(self.burst),
+                self.tokens + elapsed * self.rate,
+            )
+            self.last_refill = now
+
+            if self.tokens < 1:
+                return False
+            self.tokens -= 1
+            return True
+
+
+class MetricsDashboard:
+    """Counts governance actions, triggered policies, and request latencies."""
+
+    def __init__(self) -> None:
+        self.actions: Counter[str] = Counter()
+        self.policies: Counter[str] = Counter()
+        self.latencies: list[float] = []
+        self._lock = threading.Lock()
+
+    def record(
+        self,
+        action: str,
+        policies: list[str] | None = None,
+        latency: float | None = None,
+    ) -> None:
+        if not action:
+            raise ValueError("action must not be empty.")
+        if latency is not None and (
+            not math.isfinite(latency) or latency < 0
+        ):
+            raise ValueError("latency must be a non-negative finite number.")
+
+        with self._lock:
+            self.actions[action] += 1
+            self.policies.update(policies or [])
+            if latency is not None:
+                self.latencies.append(latency)
+
+    def summary(self) -> dict[str, Any]:
+        with self._lock:
+            actions = dict(self.actions)
+            policies = dict(self.policies)
+            latencies = tuple(self.latencies)
+
+        average = sum(latencies) / len(latencies) if latencies else 0.0
+        return {
+            "actions": actions,
+            "policies": policies,
+            "avg_latency_sec": round(average, 2),
+        }
+
+
+_rate_limiter = RateLimiter()
+_metrics_dashboard = MetricsDashboard()
 
 
 # These are synthetic inputs for manual checks; do not use real customer data.
@@ -237,6 +317,7 @@ def run_cases() -> int:
             f"got {actual}; policies={policy_summary}"
         )
 
+    print("Metrics:", _metrics_dashboard.summary())
     return failures
 
 
