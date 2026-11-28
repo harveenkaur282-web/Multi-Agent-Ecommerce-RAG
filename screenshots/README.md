@@ -179,3 +179,11 @@ These captures show Session 1 (`mem-demo-1`) querying `ORD-27176`, exiting, rest
 ![Session 2 recall response part 2 and X-Ray trace](./standout-suggestions-implemented/12.9-chat-session2-recall-response-2-and-trace.jpg)
 
 ![DynamoDB agent-sessions Explore items showing 12 persisted rows](./standout-suggestions-implemented/13-agent-sessions-explore-items.jpg)
+
+#### CloudWatch observability dashboard (`NovaMart-MultiAgent-Observability`)
+
+![Creating NovaMart-MultiAgent-Observability dashboard](./standout-suggestions-implemented/14.1-cloudwatch-dashboard-create.png)
+
+![Adding Metrics widgets to the CloudWatch dashboard](./standout-suggestions-implemented/14.2-cloudwatch-dashboard-add-widget.png)
+
+![Completed NovaMart-MultiAgent-Observability CloudWatch dashboard](./standout-suggestions-implemented/15-cloudwatch-dashboard-complete.png)

@@ -506,6 +506,8 @@ def run_governed_request(
     ) -> PipelineResult:
         latency = time.monotonic() - started_at
         dashboard.record(action, policies, latency)
+        if action in ("ALLOWED", "BLOCKED", "ANONYMIZED"):
+            _emit_guardrail_trigger(action)
         audit.record(
             customer_id=customer_id,
             stage=stage,
@@ -576,6 +578,24 @@ def run_governed_request(
     return finalize(final_action, raw_output, combined_policies, "OUTPUT_GUARDRAIL")
 
 
+def _emit_guardrail_trigger(action: str) -> None:
+    """Emit GuardrailTriggers count by Action to CloudWatch (best-effort)."""
+    try:
+        _kill_switch._cloudwatch.put_metric_data(
+            Namespace="NovaMart/Governance",
+            MetricData=[
+                {
+                    "MetricName": "GuardrailTriggers",
+                    "Dimensions": [{"Name": "Action", "Value": action}],
+                    "Value": 1,
+                    "Unit": "Count",
+                }
+            ],
+        )
+    except Exception as exc:
+        logger.debug("CloudWatch guardrail metric failed: %s", exc)
+
+
 def run_cases() -> int:
     """Run the manual AWS-backed guardrail cases and return the failure count."""
     expected_actions = {
@@ -596,6 +616,7 @@ def run_cases() -> int:
             result["policies"],
             time.monotonic() - started_at,
         )
+        _emit_guardrail_trigger(result["action"])
         actual = result["action"]
         passed = actual == expected_actions[expected]
         if not passed:

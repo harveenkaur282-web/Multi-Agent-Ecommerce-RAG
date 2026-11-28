@@ -919,6 +919,28 @@ def build_orchestrator_agent(
                 "Customer ID does not match the initialized session.")
         return state
 
+    _AGENT_METRIC_NAMES = {
+        "inventory_agent": "InventoryAgent",
+        "policy_agent": "PolicyAgent",
+        "refund_agent": "RefundAgent",
+        "communication_agent": "CommunicationAgent",
+    }
+    _cw_metrics = boto3.client("cloudwatch", region_name=config.AWS_REGION)
+
+    def _emit_agent_metrics(column: str, latency_sec: float) -> None:
+        agent_type = _AGENT_METRIC_NAMES.get(column, column)
+        dims = [{"Name": "AgentType", "Value": agent_type}]
+        try:
+            _cw_metrics.put_metric_data(
+                Namespace="NovaMart/Agents",
+                MetricData=[
+                    {"MetricName": "AgentInvocations", "Dimensions": dims, "Value": 1, "Unit": "Count"},
+                    {"MetricName": "AgentLatency", "Dimensions": dims, "Value": latency_sec, "Unit": "Seconds"},
+                ],
+            )
+        except Exception as exc:
+            logger.debug("CloudWatch agent metric failed: %s", exc)
+
     def _run_and_store(
         session_id: str,
         column: str,
@@ -929,7 +951,9 @@ def build_orchestrator_agent(
         state = _require_state(session_id, customer_id)
         expected_version = int(state["version"])
         trace.step_start(column)
+        started_at = time.monotonic()
         result_text = str(worker(prompt))
+        _emit_agent_metrics(column, time.monotonic() - started_at)
         _update_workflow_state(
             session_id, {column: result_text}, expected_version
         )

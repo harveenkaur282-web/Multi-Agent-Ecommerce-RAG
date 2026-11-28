@@ -98,3 +98,18 @@ Integrated `DynamoDbSessionStorage(SessionRepository)` + `RepositorySessionManag
 ![Session 2 completes recall response and publishes X-Ray trace](./12.9-chat-session2-recall-response-2-and-trace.jpg)
 
 ![DynamoDB Console Explore items showing 12 persisted items for SESSION#mem-demo-1](./13-agent-sessions-explore-items.jpg)
+
+## 6. CloudWatch Observability Dashboard (`NovaMart-MultiAgent-Observability`)
+
+Added custom CloudWatch metric emission under `NovaMart/Agents` (`AgentInvocations`, `AgentLatency` per `AgentType`) and `NovaMart/Governance` (`GuardrailTriggers` per `Action`, plus `GuardrailViolations` and `KillSwitchTriggered`), and created the `NovaMart-MultiAgent-Observability` dashboard in the AWS CloudWatch Console.
+
+![Creating the NovaMart-MultiAgent-Observability dashboard in CloudWatch](./14.1-cloudwatch-dashboard-create.png)
+
+![Adding CloudWatch Metrics widgets to NovaMart-MultiAgent-Observability](./14.2-cloudwatch-dashboard-add-widget.png)
+
+Completed `NovaMart-MultiAgent-Observability` dashboard (`1h` window) displaying all three production observability panels side-by-side:
+1. **Agent Invocation Count Over Time** (`NovaMart/Agents` → `AgentInvocations`, `Sum`) across `CommunicationAgent`, `InventoryAgent`, `PolicyAgent`, and `RefundAgent`.
+2. **Average Response Latency per Agent Type (s)** (`NovaMart/Agents` → `AgentLatency`, `Average`): `CommunicationAgent` (~7.5s), `RefundAgent` (~8.8s), `InventoryAgent` (~10.5s), and `PolicyAgent` (~17s, reflecting parallel 3-KB RAG retrieval + synthesis).
+3. **Guardrail Trigger Frequency** (`NovaMart/Governance`, `Sum`): `ALLOWED` (1), `ANONYMIZED` (1), `BLOCKED` (3), `GuardrailViolations` (3), and `KillSwitchTriggered` (1).
+
+![Completed NovaMart-MultiAgent-Observability CloudWatch dashboard](./15-cloudwatch-dashboard-complete.png)

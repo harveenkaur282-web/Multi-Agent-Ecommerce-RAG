@@ -1623,6 +1623,53 @@ if session_id and sessions_table:
 
 ![DynamoDB Console Explore items showing 12 persisted items for SESSION#mem-demo-1](./images/agent-sessions-explore-items.jpg)
 
+#### CloudWatch Observability Dashboard — Custom Agent & Guardrail Metrics (Standout Stretch)
+
+To demonstrate production-grade observability alongside X-Ray distributed tracing, custom CloudWatch metrics were added in [agent_orchestrator.py](../src/multi_agent_ecommerce_rag/agent_orchestrator.py) and [governance.py](../src/multi_agent_ecommerce_rag/governance.py), and a custom dashboard (`NovaMart-MultiAgent-Observability`) was created in the CloudWatch Console (`us-east-1`).
+
+> [!IMPORTANT]
+> **Concept — Custom CloudWatch Metrics vs. Logs Insights:** Production dashboards and automated alarms rely on **CloudWatch Metrics** rather than on-demand Logs Insights queries. Namespaces (`NovaMart/Agents`, `NovaMart/Governance`) and dimensions (`AgentType`, `Action`) enable low-latency `Sum`, `Average`, and percentile aggregations and can directly drive CloudWatch Alarms. Every `put_metric_data` call is wrapped in a best-effort `try/except` so telemetry failures never interrupt customer requests.
+
+```python
+# agent_orchestrator.py — per-worker invocation & latency metrics
+_cw_metrics.put_metric_data(
+    Namespace="NovaMart/Agents",
+    MetricData=[
+        {"MetricName": "AgentInvocations", "Dimensions": [{"Name": "AgentType", "Value": agent_type}], "Value": 1, "Unit": "Count"},
+        {"MetricName": "AgentLatency", "Dimensions": [{"Name": "AgentType", "Value": agent_type}], "Value": latency_sec, "Unit": "Seconds"},
+    ],
+)
+
+# governance.py — guardrail trigger frequency by action
+_kill_switch._cloudwatch.put_metric_data(
+    Namespace="NovaMart/Governance",
+    MetricData=[
+        {"MetricName": "GuardrailTriggers", "Dimensions": [{"Name": "Action", "Value": action}], "Value": 1, "Unit": "Count"},
+    ],
+)
+```
+
+![Creating the NovaMart-MultiAgent-Observability dashboard in CloudWatch](./images/cloudwatch-dashboard-create.png)
+
+![Adding CloudWatch Metrics widgets to NovaMart-MultiAgent-Observability](./images/cloudwatch-dashboard-add-widget.png)
+
+> [!TIP]
+> **Operational Note — CloudWatch Bar Widget `Time range value`:** CloudWatch Bar widgets default to `Latest value`, which only displays the single most recent period bucket and appears empty once burst traffic stops. Switching each Bar widget's **Options → Value** to **`Time range value`** aggregates across the entire selected dashboard window (`1h`), keeping latency and guardrail trigger totals visible for post-run analysis.
+
+##### Widget configuration & completed dashboard (`NovaMart-MultiAgent-Observability`)
+
+- **Agent Invocation Count Over Time** (`Line`, `Sum`): tracks `AgentInvocations` across `CommunicationAgent`, `InventoryAgent`, `PolicyAgent`, and `RefundAgent`.
+- **Average Response Latency per Agent Type (s)** (`Bar`, `Average`, `Time range value`): clearly highlights the architectural cost profile — `PolicyAgent` (~17s, running 3 parallel Bedrock Knowledge Base retrievers + synthesis) takes longest, followed by `InventoryAgent` (~10.5s), `RefundAgent` (~8.8s), and `CommunicationAgent` (~7.5s).
+- **Guardrail Trigger Frequency** (`Bar`, `Sum`, `Time range value`): plots `ALLOWED` (1), `ANONYMIZED` (1), `BLOCKED` (3), `GuardrailViolations` (3), and `KillSwitchTriggered` (1) from the live layered governance pipeline run.
+
+![Widget 2 configuration: Average Response Latency per Agent Type](./images/cloudwatch-widget2-latency-edit.png)
+
+![Widget 3 Options: selecting Time range value for Guardrail Trigger Frequency](./images/cloudwatch-widget3-guardrail-options.png)
+
+![Widget 3 Graphed metrics: NovaMart/Governance triggers, violations, and kill switch](./images/cloudwatch-widget3-guardrail-metrics.png)
+
+![Completed NovaMart-MultiAgent-Observability CloudWatch dashboard](./images/cloudwatch-dashboard-complete.png)
+
 #### Runtime deployment implementation and result
 
 `deploy_to_agentcore_runtime()` now assembles the runtime environment, writes the runtime settings through `agentcore_cli.configure_runtime()`, invokes the AgentCore CLI deployment, reads the recorded ARN, and waits for the runtime to become `READY`:
