@@ -2,7 +2,7 @@
 
 NovaMart is a customer-support system built on AWS with the Strands Agents SDK and Amazon Bedrock AgentCore. An Orchestrator (Claude Haiku 4.5) routes incoming requests to four specialist agents (Claude Sonnet 4.5), keeps shared workflow state in DynamoDB, and searches three Bedrock Knowledge Bases in parallel for policy questions.
 
-![NovaMart Multi-Agent E-commerce RAG Demo](./screenshots/novamart-demo-showcase.gif)
+![NovaMart Multi-Agent E-commerce RAG Demo](./screenshots/novamart-demo-showcase.gif?v=2)
 
 ### Quick Links
 
