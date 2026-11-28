@@ -3,7 +3,7 @@ Run one end-to-end customer support request to demonstrate the
 multi-agent system locally (no AgentCore deployment needed).
 
 Usage:
-    python demo.py
+    uv run python src/multi_agent_ecommerce_rag/demo.py
 
 For the full interactive chat experience, run:
     python agent_orchestrator.py chat

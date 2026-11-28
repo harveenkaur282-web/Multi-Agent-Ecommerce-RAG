@@ -11,7 +11,7 @@
 
 > **Project status: In progress — not complete.** The three DynamoDB tables, policy-documents S3 bucket, S3 Vectors bucket, three vector indexes, AgentCore IAM role, and CloudWatch log group are visible in the AWS Console. The Bedrock Knowledge Base overview lists Returns, Shipping, and Warranty as `Available`, each with one data source and zero last-sync warnings. Separate screenshots show completed source sync for Returns and Shipping; although the overview shows `-` for Warranty's last-sync date, the later AWS-backed all-task check found a completed ingestion job for all three KBs. Manual boto3 retrieval probes returned 3 Returns, 2 Shipping, and 2 Warranty results for one sample query per domain. These are smoke checks, not a relevance evaluation. Inventory, Refund, and Policy Agent builders, plus Workflow State helpers, are implemented in source. Manual CLI checks cover Inventory lookups, Refund Agent denial/approval paths, and Policy Agent queries across the knowledge bases. The Policy Agent trace reported all three retrievers responding in 11.8 seconds; captured retrieval output contains interleaved fragments and duplicated content, so answer quality and broader behavior need follow-up. The Communication Agent builder now includes a context tool that JSON-normalizes the full Workflow State. The Orchestrator now has a routing prompt, state helpers, session initialization, four routing tools, and an Agent builder; Task 2 checks reported 40/40 after correcting the test import path. The AgentCore runtime is deployed and `READY`, with Memory `ACTIVE` and CloudWatch/X-Ray settings applied. Several live CLI invocations now demonstrate order-status, refund-eligibility, and policy responses. The latest all-task run reported 120/120 points; subsequent trace searches found two InventoryAgent traces and two PolicyAgent traces. Detailed traces show brief agent `Fault` spans followed by successful retries; a session-initialization race is plausible, though not confirmed by the trace details. The bounded `_require_state` wait has since been deployed, and later CLI smoke requests for order status, refund eligibility, and shipping succeeded. The updated X-Ray maps were captured after redeployment and three CLI invocations and show zero displayed faults per minute; the aggregate view does not confirm whether individual child-span retries have stopped. Broader workflow, retrieval-quality, and telemetry-coverage checks remain outstanding.
 
-> **Task 3 update:** `create_guardrail()` created a Bedrock Guardrail and published version `1`. A separate five-case, input-only smoke test printed `PASS` for two allowed requests and three blocked requests. Output filtering and PII behavior remain unverified. The runtime deployment function has since run successfully; deployment evidence and remaining runtime checks are documented below.
+> **Task 3 update:** `create_guardrail()` created a Bedrock Guardrail and published version `1`. A separate five-case, input-only smoke test printed `PASS` for two allowed requests and three blocked requests. A later invocation of the deployed, guardrail-configured runtime returned the math answer (\$134.96) with no guardrail intervention on input or output. PII output behavior remains unverified. The runtime deployment function has since run successfully; deployment evidence and remaining runtime checks are documented below.
 
 > **Runtime status:** `deploy_to_agentcore_runtime()` configures and invokes the AgentCore CLI. The runtime reached `READY`, and multiple live CLI invocations returned customer-facing answers for order status, refund eligibility, Premium returns, and shipping; broader invocation coverage remains outstanding.
 
@@ -1338,6 +1338,20 @@ The screenshot shows all five cases printing `PASS` in the captured run: two all
 
 This is a manual, input-only smoke test, not a complete guardrail evaluation. The script prints `PASS` or `FAIL` but does not assert failures or exit nonzero when a case fails. It does not test output filtering, PII blocking/anonymization, or guardrail behavior through an agent model invocation. `_apply_guardrail()` also depends on `GUARDRAIL_ID` and `GUARDRAIL_VERSION` being available through configuration.
 
+#### Math request and answer allowed through the deployed runtime
+
+The Task 3 brief requires verifying that the math question **and its answer** are allowed. The input-only smoke test above covers the question, so the same request was also sent through the deployed AgentCore runtime. The all-task check confirms the runtime has `GUARDRAIL_ID` and `GUARDRAIL_VERSION` in its environment, and `_apply_guardrail()` attaches them to every agent model:
+
+```powershell
+$env:PYTHONPATH="src"; python -m multi_agent_ecommerce_rag.agent_orchestrator invoke 'How much would 5 items at $29.99 be with a 10% discount?' CUST-003
+```
+
+Single quotes are needed because PowerShell would expand `$29` inside double quotes and drop it from the request.
+
+![Deployed runtime returning the guardrail-allowed math answer of $134.96](./images/invoke-math-guardrail-allowed.png)
+
+The runtime returned a full customer-facing answer rather than either blocked message: 5 × \$29.99 = \$149.95, less 10% (\$14.995), for a final total of **\$134.96**, rounded only at the end. The request was traced to X-Ray (`1-6b0ae941-5e56a54beca6b0563fe08727`). The guardrail did not intervene on the arithmetic input or the generated output, which confirms the STANDARD-tier "pricing negotiations" definition avoids the false positive seen on the Classic tier. Together with the blocked negotiation, competitor and legal-threat cases above, this covers the final-testing checks in the Task 3 brief. The answer also follows the Orchestrator's arithmetic rule: a direct calculation from CommunicationAgent, with no inventory, policy or refund findings. PII block/anonymize behavior on outputs is still not separately tested.
+
 #### Runtime deployment code — implemented, not executed
 
 `deploy_to_agentcore_runtime()` now assembles the runtime environment, writes the runtime settings through `agentcore_cli.configure_runtime()`, invokes the AgentCore CLI deployment, reads the recorded ARN, and waits for the runtime to become `READY`:
@@ -1808,6 +1822,7 @@ The project is partially complete. The following status distinctions are importa
 - CloudWatch log group `/aws/bedrock/agentcore/udacity-agentcore` is visible with a two-week retention setting; the latest all-task check found a recent log stream, though sustained ingestion still needs validation.
 - A Bedrock Guardrail was created through `create_guardrail()` and version `1` was published; the terminal output is included in the Task 3 section. This is not a guardrail behavior or runtime-attachment test.
 - The manual [smoke_guardrail.py](../smoke_guardrail.py) run printed the expected action for five input cases: two ALLOW and three BLOCK. It does not cover output filtering or PII handling, and its printed results are not enforced as process failures.
+- A deployed-runtime invocation of the math scenario returned \$134.96 without guardrail intervention, showing the arithmetic request and its generated answer are both allowed.
 
 ### Present in the Repository
 
@@ -1827,7 +1842,7 @@ The project is partially complete. The following status distinctions are importa
 - Broader live invocation coverage and end-to-end worker-routing tests; manual order-status, refund-eligibility, Premium return-policy, and shipping requests succeeded, but do not exercise every route or failure path.
 - Workflow State helpers and the Refund Agent's conditional DynamoDB return mutation exist in source; smoke case D shows one successful update, but automated conditional-write and failure-path tests are still outstanding.
 - Refund smoke cases exercise prompt-level denial and approval with injected Workflow State facts. Focused automated tests, refreshed fixture data, and an end-to-end Inventory-to-Refund workflow test are still outstanding. Workflow State concurrency/TTL behavior also remains untested.
-- Broader guardrail validation: add output-filter and PII block/anonymize cases, make smoke-test failures produce a failing exit status, and verify guardrail enforcement through a running agent model. Current evidence is limited to five manual input-only cases.
+- Broader guardrail validation: add output-filter and PII block/anonymize cases, make smoke-test failures produce a failing exit status, and test blocking through a running agent model. Current evidence is five manual input-only cases plus one allowed math request/answer through the deployed runtime.
 - Production least-privilege IAM review and any further role separation.
 - Broader runtime telemetry validation across representative requests and agents. Recent evidence includes one log stream and two traces each for InventoryAgent and PolicyAgent, but does not establish sustained coverage or latency characteristics.
 - End-to-end use of the configured AgentCore Memory resource in a live conversation.

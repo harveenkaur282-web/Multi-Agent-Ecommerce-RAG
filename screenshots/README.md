@@ -34,20 +34,92 @@ The local `.env` has the three Knowledge Base IDs, Runtime ARN, and Guardrail se
 
 ### Guardrail and live requests
 
-The Guardrail is `Ready`. The CLI captures show representative order-status, refund-eligibility, and shipping-policy responses.
+The Guardrail is `Ready`.
 
 ![Bedrock Guardrail ready](./06-guardrail-ready.png)
 
-![Order-status invocation](./07-order-status-invocation.png)
+### Single demo request: refund case
 
-![Refund-eligibility invocation](./08-refund-eligibility-invocation.png)
+These five ordered captures document one local demo run from the customer request through inventory lookup, refund eligibility and initiation, the Workflow State summary, and the final customer-facing response.
 
-![Shipping-policy invocation](./09-shipping-policy-invocation.png)
+![Demo request begins and InventoryAgent retrieves order and customer facts](./07.1-single-demo-refund-start-and-inventory.png)
+
+![RefundAgent checks eligibility and initiates the return](./07.2-single-demo-refund-eligibility.png)
+
+![Refund result is handed off to CommunicationAgent](./07.3-single-demo-refund-communication-handoff.png)
+
+![Workflow State summary shows Inventory, Refund, and Communication populated](./07.4-single-demo-refund-workflow-state.png)
+
+![Final refund response and successful X-Ray trace publication](./07.5-single-demo-refund-final-response.png)
+
+### Three built-in test scenarios
+
+These 20 ordered captures show the built-in refund, policy, and arithmetic scenarios. In this repeat run, order `ORD-27176` was already marked `return_initiated`, so the RefundAgent reports the existing return rather than initiating another one.
+
+#### Scenario 1: refund request
+
+![Built-in test starts the refund scenario and InventoryAgent lookup](./08.01-built-in-refund-run-start.png)
+
+![Refund scenario finds an existing return and begins RefundAgent evaluation](./08.02-built-in-refund-existing-return.png)
+
+![RefundAgent recognizes the prior return and hands off to CommunicationAgent](./08.03-built-in-refund-handoff.png)
+
+![CommunicationAgent response for the refund scenario](./08.04-built-in-refund-response-1.png)
+
+![Refund response continuation and transition to the policy scenario](./08.05-built-in-refund-response-2.png)
+
+#### Scenario 2: policy question
+
+![Policy scenario starts after the refund scenario trace](./08.06-built-in-policy-run-start.png)
+
+![PolicyAgent launches parallel retrieval from all three Knowledge Bases](./08.07-built-in-policy-parallel-retrieval.png)
+
+![Policy retrieval output segment 1](./08.08-built-in-policy-results-1.png)
+
+![Policy retrieval output segment 2](./08.09-built-in-policy-results-2.png)
+
+![Policy retrieval output segment 3](./08.10-built-in-policy-results-3.png)
+
+![Policy retrieval output segment 4](./08.11-built-in-policy-results-4.png)
+
+![Policy evidence is synthesized into a Premium return-policy answer](./08.12-built-in-policy-synthesis.png)
+
+![Policy response explains the Premium return process](./08.13-built-in-policy-response-1.png)
+
+![CommunicationAgent reads Workflow State and continues the policy response](./08.14-built-in-policy-response-2.png)
+
+![Policy response continuation](./08.15-built-in-policy-response-3.png)
+
+![Policy response completion and Workflow State update](./08.16-built-in-policy-response-4.png)
+
+![Policy trace closes and the arithmetic scenario begins](./08.17-built-in-policy-end-arithmetic-start.png)
+
+#### Scenario 3: arithmetic question
+
+![Arithmetic request is routed directly to CommunicationAgent](./08.18-built-in-arithmetic-calculation.png)
+
+![Arithmetic response calculates the discounted total](./08.19-built-in-arithmetic-response.png)
+
+![Arithmetic response completes and publishes its X-Ray trace](./08.20-built-in-arithmetic-trace.png)
+
+### Additional live requests
+
+The deployed runtime allowed this arithmetic request and returned the discounted total of `$134.96`.
+
+![Deployed runtime math invocation allowed by the Guardrail](./09-math-guardrail-allowed.png)
+
+The following captures show separate order-status, refund-eligibility, and shipping-policy invocations.
+
+![Order-status invocation](./10-order-status-invocation.png)
+
+![Refund-eligibility invocation](./11-refund-eligibility-invocation.png)
+
+![Shipping-policy invocation](./12-shipping-policy-invocation.png)
 
 ### X-Ray observability
 
 The service map was captured after redeployment and three CLI invocations and shows the connected agent and Knowledge Base nodes. The node list displays aggregate latency and fault metrics; it does not replace request-specific trace details.
 
-![X-Ray service map](./10-xray-service-map.png)
+![X-Ray service map](./13-xray-service-map.png)
 
-![X-Ray node latency and fault metrics](./11-xray-node-metrics.png)
+![X-Ray node latency and fault metrics](./14-xray-node-metrics.png)

@@ -20,9 +20,13 @@ import io
 import threading
 import time
 
-# Ensure parent directory is on sys.path so config.py is importable
-# regardless of where this module is imported from.
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+# Keep the project root (config.py) and src root (agent modules) importable
+# when scripts are launched directly from the repository.
+_src_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+_project_root = os.path.dirname(_src_root)
+for _import_root in (_project_root, _src_root):
+    if _import_root not in sys.path:
+        sys.path.insert(0, _import_root)
 
 import config
 
