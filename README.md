@@ -2,17 +2,17 @@
 
 NovaMart is an AWS-backed customer-support system built with the Strands Agents SDK and Amazon Bedrock AgentCore. A central Orchestrator (Claude Haiku 4.5) routes incoming requests to four specialist worker agents (Claude Sonnet 4.5), shares structured session state in DynamoDB, and retrieves policy answers in parallel from three Bedrock Knowledge Bases.
 
-### Reviewer Quick Guide
+![NovaMart Multi-Agent E-commerce RAG — 8-Slide Live Demo Showcase](./screenshots/novamart-demo-showcase.gif)
 
-If you are reviewing this project against the rubric, you don't need to dig through every file—start with these main highlights:
+### Key Highlights
 
-- **All-task automated score (120/120):** [02-tasks-passed-120-of-120.png](./screenshots/02-tasks-passed-120-of-120.png)
-- **3 Knowledge Bases (`Available`):** [03-knowledge-bases-available.png](./screenshots/03-knowledge-bases-available.png)
+- **All-task automated validation (120/120):** [02-tasks-passed-120-of-120.png](./screenshots/02-tasks-passed-120-of-120.png)
+- **Three Bedrock Knowledge Bases (`Available`):** [03-knowledge-bases-available.png](./screenshots/03-knowledge-bases-available.png)
 - **AgentCore Runtime (`READY`) & Memory (`ACTIVE`):** [04-runtime-deployment-complete.png](./screenshots/04-runtime-deployment-complete.png) | [05-runtime-memory-active.png](./screenshots/05-runtime-memory-active.png)
 - **Bedrock Guardrail (`Ready`, v1):** [06-guardrail-ready.png](./screenshots/06-guardrail-ready.png)
-- **X-Ray Service Map (end-to-end distributed trace):** [15-xray-service-map-after-built-in-test.png](./screenshots/15-xray-service-map-after-built-in-test.png)
-- **Standout Extensions (Adversarial Guardrails, DynamoDB Session Memory, CloudWatch Dashboard, Streamlit UI):** [screenshots/standout-suggestions-implemented/README.md](./screenshots/standout-suggestions-implemented/README.md)
-- **Full Implementation Report & Interview Guide:** [progress-docs/project-report.md](./progress-docs/project-report.md)
+- **AWS X-Ray Service Map (end-to-end distributed trace):** [15-xray-service-map-after-built-in-test.png](./screenshots/15-xray-service-map-after-built-in-test.png)
+- **Extended Features (Adversarial Guardrails, DynamoDB Session Memory, CloudWatch Dashboard, Streamlit UI):** [screenshots/standout-suggestions-implemented/README.md](./screenshots/standout-suggestions-implemented/README.md)
+- **Complete Implementation Report & Architecture Guide:** [progress-docs/project-report.md](./progress-docs/project-report.md)
 
 ## Implementation
 

@@ -2,7 +2,7 @@
 
 This folder holds the curated deliverable screenshots for the project.
 
-> **Quick links for reviewers (6 core deliverables):**
+> **Key highlights:**
 > 1. [Tasks 2–6 validation — 120/120](./02-tasks-passed-120-of-120.png)
 > 2. [3 Bedrock Knowledge Bases (`Available`)](./03-knowledge-bases-available.png)
 > 3. [AgentCore Runtime (`READY`)](./04-runtime-deployment-complete.png) & [AgentCore Memory (`ACTIVE`)](./05-runtime-memory-active.png)
