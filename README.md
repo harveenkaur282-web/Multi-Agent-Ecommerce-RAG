@@ -1,53 +1,65 @@
 # Multi-Agent E-commerce RAG
 
-An AWS-based reference project for a multi-agent customer-support system. The design uses an orchestrator, specialist agents, shared DynamoDB workflow state, and parallel policy retrieval.
+NovaMart is an AWS-backed customer-support project. An Orchestrator delegates
+requests to specialist Strands agents, keeps shared session context in
+DynamoDB, and retrieves policy information from three Knowledge Bases.
 
-> **Project status (latest recorded validation: 2026-11-28):** The five-agent Python implementation and AgentCore Runtime deployment are in place. The latest recorded all-task check reports 120/120 across Tasks 2–6, and the runtime was reported `READY`; this is evidence of configured resources and tested scenarios, not production readiness. Broader end-to-end routing reliability, retrieval quality, and sustained observability still need evaluation. See the [project report](./progress-docs/project-report.md) for evidence and limitations.
+> **Latest recorded status (2026-11-28):** The five-agent implementation is in
+> place, the AgentCore Runtime was reported `READY`, and the recorded all-task
+> check scored 120/120. These checks cover configuration and sample scenarios;
+> they are not a production-readiness guarantee. Routing reliability, retrieval
+> quality, and sustained telemetry still need broader evaluation. See the
+> [project report](./progress-docs/project-report.md) for details.
 
 ## Implementation
 
-This section links the main project components to their source, checks, and
-supporting evidence. Source files use the package paths listed in
-[Source paths used by this repository](#source-paths-used-by-this-repository).
+The main components, their source files, and ways to verify them are listed
+below. The source paths reflect the package layout used in this repository.
 
-| Area | Implementation | Checks and evidence |
+| Part | Where it lives | How to check it |
 |---|---|---|
-| Multi-agent system | [Agent builders, tools, routing, and WorkflowState](./src/multi_agent_ecommerce_rag/agent_orchestrator.py); model IDs in [config.py](./config.py) | Run `uv run python tests/test_agent.py task2`. The latest local run passed 40/40. The test checks construction, tool counts, models, and the parallel-retrieval pattern; it does not prove every live routing sequence. See the Task 2 section in the [project report](./progress-docs/project-report.md). |
-| Runtime and Guardrails | `create_guardrail()`, `_apply_guardrail()`, and `deploy_to_agentcore_runtime()` in [agent_orchestrator.py](./src/multi_agent_ecommerce_rag/agent_orchestrator.py); CLI wrapper in [agentcore_cli.py](./src/multi_agent_ecommerce_rag/agentcore_cli.py) | Run `uv run python tests/test_agent.py task3` with AWS access. See the [runtime deployment](./screenshots/04-runtime-deployment-complete.png), [Guardrail status](./screenshots/06-guardrail-ready.png), [allowed math request](./screenshots/09-math-guardrail-allowed.png), and [deployment report](./progress-docs/project-report.md). |
-| Memory and Knowledge Bases | `configure_memory()` and `build_policy_agent()` in [agent_orchestrator.py](./src/multi_agent_ecommerce_rag/agent_orchestrator.py); retrieval helper in [bedrock_kb_retrieval.py](./src/multi_agent_ecommerce_rag/bedrock_kb_retrieval.py) | Run `uv run python tests/test_agent.py task4` and `task5` with AWS access. See [Memory active](./screenshots/05-runtime-memory-active.png), [Knowledge Bases available](./screenshots/03-knowledge-bases-available.png), [KB validation output](./progress-docs/images/validation-knowledge-bases.png), and [KB setup/report](./progress-docs/project-report.md). |
-| Observability | `configure_observability()` in [agent_orchestrator.py](./src/multi_agent_ecommerce_rag/agent_orchestrator.py) and tracing helpers in [agent_observability.py](./src/multi_agent_ecommerce_rag/agent_observability.py) | Run `uv run python tests/test_agent.py task6` with AWS access. The [X-Ray service map captured after the built-in test run](./screenshots/15-xray-service-map-after-built-in-test.png) shows the connected nodes; the [observability validation capture](./progress-docs/images/validation-observability.png) and [trace report](./progress-docs/project-report.md) provide additional evidence. |
-| Code structure | Agent builders and `@tool` docstrings in [agent_orchestrator.py](./src/multi_agent_ecommerce_rag/agent_orchestrator.py); module path mapping below | The builders, configured model constants, and tool documentation are in source. The path table explains the package layout used by this repository. |
+| Agents and routing | [Agent builders, tools, and WorkflowState](./src/multi_agent_ecommerce_rag/agent_orchestrator.py); model IDs in [config.py](./config.py) | Run `uv run python tests/test_agent.py task2`. The latest local run passed 40/40. It checks agent construction, tool counts, model selection, and the parallel-retrieval pattern. |
+| Runtime and Guardrails | Guardrail and deployment functions in [agent_orchestrator.py](./src/multi_agent_ecommerce_rag/agent_orchestrator.py); deployment wrapper in [agentcore_cli.py](./src/multi_agent_ecommerce_rag/agentcore_cli.py) | Run `uv run python tests/test_agent.py task3` with AWS access. Evidence: [runtime deployment](./screenshots/04-runtime-deployment-complete.png), [Guardrail status](./screenshots/06-guardrail-ready.png), and an [allowed math request](./screenshots/09-math-guardrail-allowed.png). |
+| Memory and policy retrieval | Memory and PolicyAgent setup in [agent_orchestrator.py](./src/multi_agent_ecommerce_rag/agent_orchestrator.py); Knowledge Base helper in [bedrock_kb_retrieval.py](./src/multi_agent_ecommerce_rag/bedrock_kb_retrieval.py) | Run `uv run python tests/test_agent.py task4` and `task5` with AWS access. Evidence: [Memory active](./screenshots/05-runtime-memory-active.png), [Knowledge Bases available](./screenshots/03-knowledge-bases-available.png), and [KB validation results](./progress-docs/images/validation-knowledge-bases.png). |
+| Logging and tracing | Configuration in [agent_orchestrator.py](./src/multi_agent_ecommerce_rag/agent_orchestrator.py); tracing helpers in [agent_observability.py](./src/multi_agent_ecommerce_rag/agent_observability.py) | Run `uv run python tests/test_agent.py task6` with AWS access. The map below was captured after the built-in test run. |
 
 ### Validation
 
-Run the local Task 2 checks from the repository root:
+Task 2 runs locally:
 
 ```powershell
 uv run python tests/test_agent.py task2
 ```
 
-Tasks 3–6 query live AWS/Bedrock resources; they require AWS credentials,
-configured resources, and populated local settings. Task 5 performs Knowledge
-Base retrieval, and the built-in `test` scenario can update order data. Review
-AWS identity, costs, and data effects before running those checks. `all` runs
-the AWS-backed suites as well.
+Tasks 3–6 query live AWS and Bedrock resources, so they need working credentials
+and configured resources. Task 5 performs Knowledge Base retrieval, which may
+incur service charges. The built-in `test` scenario can also update order data;
+check the target account and data before running it. The `all` option runs the
+AWS-backed checks too.
 
-The latest recorded all-task run passed **120/120** on 2026-11-28; see the
-[score capture](./progress-docs/images/validation-score-120.png). Task 2 was
-also rerun locally and passed **40/40**. These results validate the checks
-listed in the report, not production readiness, retrieval answer quality, or
-guaranteed Orchestrator tool ordering.
+The latest recorded all-task run scored **120/120** on 2026-11-28 ([score
+capture](./progress-docs/images/validation-score-120.png)). Task 2 was also
+rerun locally and passed **40/40**. These results cover the checks described
+in the [project report](./progress-docs/project-report.md); they don't measure
+production readiness or answer quality.
 
-**Routing note:** the system prompt specifies initialization first and
-CommunicationAgent last. State checks also reject missing WorkflowState and
-missing inventory findings for refunds, but there is no complete state machine
-that mechanically guarantees the first/last tool-call order for every request.
-See the routing implementation and trace findings in the
-[project report](./progress-docs/project-report.md).
+The Orchestrator prompt asks it to initialize each session first and hand the
+final response to CommunicationAgent. State checks catch missing WorkflowState
+and missing inventory findings for refunds, but code does not mechanically
+guarantee the first and last tool calls on every request. The [project
+report](./progress-docs/project-report.md) describes the observed traces and
+remaining limits.
+
+### X-Ray service map
+
+This capture was taken after running the built-in test scenarios. It shows the
+client connected to the Orchestrator, worker agents, and Knowledge Base nodes.
+
+![X-Ray service map captured after the built-in test run](./screenshots/15-xray-service-map-after-built-in-test.png)
 
 ## Agent Architecture
 
-The diagram shows the implemented agent roles and how work and shared state are intended to flow through the system.
+This diagram gives a quick view of the agent roles and how requests move through the system.
 
 ![Agent architecture graph](./diagrams/agent-architecture.png)
 
@@ -62,41 +74,48 @@ The orchestrator routes customer requests to specialist agents:
 | Communication agent | Compose the final customer-facing response |
 | Workflow State table | Persist session state shared across agents |
 
-The diagram describes the architecture; it does not guarantee tool-call ordering or prove every request path. The current routing-order limitations and validation evidence are documented in the project report.
+The diagram is an overview of the architecture, not proof that every request follows the same path. See the project report for routing and validation details.
 
 ## Example Request Flow
 
-This sequence diagram follows a sample return request through the orchestrator and specialist agents, including shared Workflow State reads and writes.
+This sequence diagram walks through a sample return request, including the agents involved and their Workflow State reads and writes.
 
 ![Sequence diagram for a return request across the multi-agent workflow](./diagrams/request-flow-scenarios.png)
 
 ## Workflow State Progression
 
-This conceptual diagram illustrates how agent results accumulate in the shared Workflow State item and how successful writes increment its version. The stage labels are explanatory, not persisted status values; not every request populates every agent field.
+This conceptual diagram shows how agent results accumulate in Workflow State and how successful writes increment its version. The stage labels are explanatory, not stored status values, and not every request fills every agent field.
 
 ![Conceptual Workflow State progression and version increments](./diagrams/workflow-state-progression.png)
 
 ## Infrastructure
 
-The current CloudFormation template defines:
+The CloudFormation starter template currently creates:
 
 - DynamoDB tables for customers, orders, and workflow state.
 - An encrypted, versioned S3 bucket for policy documents.
 - An S3 Vectors bucket and a Returns policy vector index.
 
-The template also defines the AgentCore execution role and a CloudWatch log group, but not the AgentCore runtime, Guardrails, or X-Ray infrastructure. See the [CloudFormation template](./infrastructure/starter_stack.yaml) for its exact current resources.
+It also defines the AgentCore execution role and a CloudWatch log group. The
+runtime, Guardrail, Memory, and X-Ray settings are configured separately; see
+the [template](./infrastructure/starter_stack.yaml) for the exact resources it
+creates.
 
-The [AgentCore project folder](./agentcore/README.md) contains the CLI configuration and CDK deployment scaffold. The runtime is deployed separately through the AgentCore CLI; it is not created by `starter_stack.yaml`. The CLI helper stages the packaged Python modules into `build/runtime/` before deployment.
+The [AgentCore project folder](./agentcore/README.md) holds the CLI
+configuration and CDK scaffold. The runtime is deployed separately with the
+AgentCore CLI, which stages the Python modules into `build/runtime/`.
 
 ## Getting Started
 
-This repository uses [uv](https://docs.astral.sh/uv/) for Python dependencies and environments.
+This project uses [uv](https://docs.astral.sh/uv/) to manage Python dependencies
+and the local environment.
 
 ```powershell
 uv sync
 ```
 
-Copy the example environment file and fill in the Knowledge Base IDs after creating the Knowledge Bases:
+Copy the example environment file, then add the Knowledge Base IDs after
+creating them:
 
 ```powershell
 Copy-Item .env.example .env
@@ -107,13 +126,16 @@ Copy-Item .env.example .env
 The root-level `config.py` exposes these values through `get_settings()`. Blank
 Knowledge Base IDs are returned as `None`.
 
-The installed project console script is still a greeting-only placeholder; it does not launch the agent graph:
+The installed console script currently prints a greeting; it does not start
+the agents:
 
 ```powershell
 uv run multi-agent-ecommerce-rag
 ```
 
-To run the implemented Orchestrator, use its Python module entry point from the repository root. These commands require the configured `.env`, AWS credentials, and the relevant AWS resources:
+To run the Orchestrator, use its module entry point from the repository root.
+These commands need a configured `.env`, AWS credentials, and the relevant
+resources:
 
 ```powershell
 # Run the three built-in scenarios; this can update order data.
@@ -129,19 +151,11 @@ uv run --project . python -m multi_agent_ecommerce_rag.agent_orchestrator invoke
 uv run --project . python -m multi_agent_ecommerce_rag.agent_orchestrator deploy
 ```
 
-Validate the CloudFormation template:
+To lint the CloudFormation template:
 
 ```powershell
 uv run cfn-lint infrastructure/starter_stack.yaml
 ```
-
-Run the local orchestration checks:
-
-```powershell
-uv run python tests/test_agent.py task2
-```
-
-Tasks 3–6 in `tests/test_agent.py` query live AWS resources; they require AWS credentials and configured resources. The `all` selector runs those AWS-backed checks as well.
 
 To deploy or update the AWS stack, configure AWS CLI credentials and select the intended account and region first:
 
@@ -153,7 +167,8 @@ aws cloudformation deploy `
   --capabilities CAPABILITY_NAMED_IAM
 ```
 
-Dependency declarations live in `pyproject.toml`; `uv.lock` records the resolved environment. After changing dependencies, run `uv lock` and `uv sync`.
+Dependencies are declared in `pyproject.toml`, and `uv.lock` records the
+resolved versions. After changing dependencies, run `uv lock` and `uv sync`.
 
 ## Project Layout
 
@@ -163,19 +178,18 @@ Dependency declarations live in `pyproject.toml`; `uv.lock` records the resolved
 | `agentcore/` | AgentCore CLI configuration and CDK deployment scaffold |
 | `diagrams/` | Architecture and request-flow diagrams |
 | `src/multi_agent_ecommerce_rag/` | Packaged Python implementation of the agents, tools, and runtime entry point |
-| `tests/` | Unit tests |
-| `progress-docs/` | Canonical project report and deployment evidence |
+| `tests/` | Project and AWS-backed validation checks |
+| `progress-docs/` | Project report and deployment evidence |
 | `agents&tools_reference.md` | Agent graph and role reference |
 | `pyproject.toml`, `uv.lock` | Project metadata and uv dependency lock |
 
 ### Source paths used by this repository
 
-The starter materials use a flat `src/` layout. This repository places those
-modules inside the `multi_agent_ecommerce_rag` package. The path difference is
-organizational: the corresponding implementation is at the package path below,
-rather than in a separate flat copy.
+The starter materials use a flat `src/` layout. Here, the same modules are
+grouped inside the `multi_agent_ecommerce_rag` package, so their paths look a
+little different. There isn't a separate flat copy.
 
-| Rubric/reference path | Repository path |
+| Starter path | Path in this repository |
 |---|---|
 | `src/agent_orchestrator.py` | `src/multi_agent_ecommerce_rag/agent_orchestrator.py` |
 | `src/agent_utils.py` | `src/multi_agent_ecommerce_rag/agent_utils.py` |
