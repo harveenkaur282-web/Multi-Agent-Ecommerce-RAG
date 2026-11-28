@@ -75,7 +75,7 @@ The project was built incrementally. Each implementation step below has its code
 | 5 | Added CloudFormation exports and Python configuration (`6979d8c`, `152d855`, `abc646e`). | Sections 5 and 10: Outputs snippet/table and the `config.py` run screenshot. |
 | 6 | Added deterministic seed data for DynamoDB and policy documents (`ed9350f`). | Section 11: seed write snippet, terminal run, then DynamoDB/S3 verification screenshots. |
 | 7 | Added the agent package, Inventory Agent setup, three DynamoDB data tools, and Agent construction (`f92ea25`, `a7b5a63`, `9ff912f`, `2d41a94`, `aafda28`, `c50db65`, `9718322`). | Section 11: model/prompt, DynamoDB tool code snapshots, and the `Agent` assembly added in `9718322`. |
-| 8 | Implemented the Refund Agent model, date-aware eligibility prompt, Workflow State context tool, and conditional DynamoDB return mutation (`210d198`, `3b5b116`). The latter commit also assigns the Inventory Agent its explicit name. | Sections 7 and 11: Workflow State helper behavior, Refund Agent prompt/tools, `smoke/smoke_refund.py` harness, and manual smoke-test outputs. |
+| 8 | Implemented the Refund Agent model, date-aware eligibility prompt, Workflow State context tool, and conditional DynamoDB return mutation (`210d198`, `3b5b116`). The latter commit also assigns the Inventory Agent its explicit name. | Sections 7 and 11: Workflow State helper behavior, Refund Agent prompt/tools, `smoke_tests/smoke_refund.py` harness, and manual smoke-test outputs. |
 | 9 | Configured policy Knowledge Bases in the Bedrock console and ran one direct retrieval probe per domain. The overview lists all three as `Available`; the probes returned 3 Returns, 2 Shipping, and 2 Warranty results. | Section 9: console setup/status screenshots and manual retrieval smoke-test commands and outputs. |
 
 ### Agent Responsibilities
@@ -100,7 +100,7 @@ Role specialization keeps each agent responsible for a distinct business functio
 | `diagrams/` | Architecture and workflow visualizations |
 | `src/multi_agent_ecommerce_rag/` | Packaged Python application and agent implementation |
 | `config.py` | Environment and project settings |
-| `smoke/` | Manual Refund Agent and Guardrail smoke-test scripts |
+| `smoke_tests/` | Manual Refund Agent and Guardrail smoke-test scripts |
 | `agentcore/` | AgentCore CLI project configuration and TypeScript CDK deployment scaffold |
 | `tests/` | Configuration unit tests |
 | `pyproject.toml` | Python project metadata and dependencies |
@@ -983,7 +983,7 @@ The system prompt directs the agent to make the eligibility decision; the mutati
 
 #### Refund Agent Smoke Tests
 
-The local [`smoke/smoke_refund.py`](../smoke/smoke_refund.py) harness was used to exercise the Refund Agent's prompt and tools. First, a short build check instantiated both the Inventory and Refund Agents. The smoke-test script then accepts a case letter (`A`–`D`), creates a unique Workflow State session, writes case-specific inventory facts into that state, builds the Refund Agent, and asks it to decide and act:
+The local [`smoke_tests/smoke_refund.py`](../smoke_tests/smoke_refund.py) harness was used to exercise the Refund Agent's prompt and tools. First, a short build check instantiated both the Inventory and Refund Agents. The smoke-test script then accepts a case letter (`A`–`D`), creates a unique Workflow State session, writes case-specific inventory facts into that state, builds the Refund Agent, and asks it to decide and act:
 
 ```python
 import sys, uuid
@@ -1017,7 +1017,7 @@ print(agent(f"session_id: {sid}. Customer {cid} wants to return order {oid} "
             f"because they no longer need it. Decide and act."))
 ```
 
-From the repository root, run one scenario at a time with `python smoke/smoke_refund.py A`, `B`, `C`, or `D`. The harness injects fixed facts directly into Workflow State; it does not call the Inventory Agent to retrieve them. Cases A–C exercise denial paths and do not call `initiate_refund`. Case D calls `initiate_refund`, which performs a real update to the Orders table. The output shows:
+From the repository root, run one scenario at a time with `python smoke_tests/smoke_refund.py A`, `B`, `C`, or `D`. The harness injects fixed facts directly into Workflow State; it does not call the Inventory Agent to retrieve them. Cases A–C exercise denial paths and do not call `initiate_refund`. Case D calls `initiate_refund`, which performs a real update to the Orders table. The output shows:
 
 | Case | Scenario and observed result |
 |---|---|
@@ -1339,7 +1339,7 @@ The screenshot records a successful call to `create_guardrail()`: Bedrock return
 
 ![Task 3 terminal output showing Bedrock Guardrail creation and version 1](./images/task3-create-guardrail-success.png)
 
-The [smoke/smoke_guardrail.py](../smoke/smoke_guardrail.py) script makes direct Bedrock Runtime `apply_guardrail` calls for five input examples. Its cases cover arithmetic and an order-status request expected to be allowed, plus pricing haggling, competitor comparison, and a legal threat expected to be blocked:
+The [smoke_tests/smoke_guardrail.py](../smoke_tests/smoke_guardrail.py) script makes direct Bedrock Runtime `apply_guardrail` calls for five input examples. Its cases cover arithmetic and an order-status request expected to be allowed, plus pricing haggling, competitor comparison, and a legal threat expected to be blocked:
 
 ```python
 tests = [
@@ -2173,7 +2173,7 @@ known evidence limits and opportunities for further improvement.
 - `udacity-agentcore-agentcore-role` is visible in IAM with the `AgentCoreProjectPolicy` inline policy name and Bedrock / Bedrock AgentCore trusted-service principals.
 - CloudWatch log group `/aws/bedrock/agentcore/udacity-agentcore` is visible with a two-week retention setting; the latest all-task check found a recent log stream, though sustained ingestion still needs validation.
 - `create_guardrail()` created the Bedrock Guardrail and published version `1`; the terminal output confirms resource creation. Runtime behavior evidence and its limits are described in the Task 3 section.
-- The manual [smoke/smoke_guardrail.py](../smoke/smoke_guardrail.py) run printed the expected action for five input cases: two ALLOW and three BLOCK. It does not cover output filtering or PII handling, and its printed results are not enforced as process failures.
+- The manual [smoke_tests/smoke_guardrail.py](../smoke_tests/smoke_guardrail.py) run printed the expected action for five input cases: two ALLOW and three BLOCK. It does not cover output filtering or PII handling, and its printed results are not enforced as process failures.
 - A deployed-runtime invocation of the math scenario returned \$134.96 without guardrail intervention, showing the arithmetic request and its generated answer are both allowed.
 
 ### Implemented in the Repository

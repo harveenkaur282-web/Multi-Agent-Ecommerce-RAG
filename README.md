@@ -2,7 +2,7 @@
 
 NovaMart is an AWS-backed customer-support system built with the Strands Agents SDK and Amazon Bedrock AgentCore. A central Orchestrator (Claude Haiku 4.5) routes incoming requests to four specialist worker agents (Claude Sonnet 4.5), shares structured session state in DynamoDB, and retrieves policy answers in parallel from three Bedrock Knowledge Bases.
 
-![NovaMart Multi-Agent E-commerce RAG — 8-Slide Live Demo Showcase](./screenshots/novamart-demo-showcase.gif)
+![NovaMart Multi-Agent E-commerce RAG — Live Demo Showcase](./screenshots/novamart-demo-showcase.gif)
 
 ### Key Highlights
 
@@ -192,70 +192,101 @@ The [AgentCore project folder](./agentcore/README.md) holds the CLI
 configuration and CDK scaffold. The runtime is deployed separately with the
 AgentCore CLI, which stages the Python modules into `build/runtime/`.
 
-## Getting Started
+## Getting Started (Clone & Run)
 
-This project uses [uv](https://docs.astral.sh/uv/) to manage Python dependencies
-and the local environment.
+**Prerequisites:** Python 3.13+, [uv](https://docs.astral.sh/uv/), AWS CLI configured with credentials in `us-east-1`, Amazon Bedrock model access (Claude Haiku 4.5, Claude Sonnet 4.5, Titan Embed Text v2), and the [AgentCore CLI](https://github.com/aws/agentcore-cli) (`npm i -g @aws/agentcore`) for runtime deployment.
+
+### 1. Clone and install dependencies
 
 ```powershell
+git clone https://github.com/harveenkaur282-web/Multi-Agent-Ecommerce-RAG.git
+cd Multi-Agent-Ecommerce-RAG
 uv sync
 ```
 
-Copy the example environment file, then add the Knowledge Base IDs after
-creating them:
+### 2. Create your local environment file
 
 ```powershell
 Copy-Item .env.example .env
 ```
 
-`.env` is ignored by Git; keep real IDs and credentials there, not in `.env.example`.
+`.env` is gitignored — keep all real resource IDs and ARNs there, never in `.env.example`.
 
-The root-level `config.py` exposes these values through `get_settings()`. Blank
-Knowledge Base IDs are returned as `None`.
-
-The installed console script currently prints a greeting; it does not start
-the agents:
+### 3. Deploy the AWS foundation stack and seed sample data
 
 ```powershell
-uv run multi-agent-ecommerce-rag
-```
-
-To run the Orchestrator, use its module entry point from the repository root.
-These commands need a configured `.env`, AWS credentials, and the relevant
-resources:
-
-```powershell
-# Run the three built-in scenarios; this can update order data.
-uv run --project . python -m multi_agent_ecommerce_rag.agent_orchestrator test
-
-# Start interactive terminal chat.
-uv run --project . python -m multi_agent_ecommerce_rag.agent_orchestrator chat
-
-# Invoke the deployed AgentCore Runtime.
-uv run --project . python -m multi_agent_ecommerce_rag.agent_orchestrator invoke "What is my order status?" CUST-001
-
-# Deploy or update the AgentCore Runtime in AWS.
-uv run --project . python -m multi_agent_ecommerce_rag.agent_orchestrator deploy
-```
-
-To lint the CloudFormation template:
-
-```powershell
+# Optional: lint the CloudFormation template first
 uv run cfn-lint infrastructure/starter_stack.yaml
-```
 
-To deploy or update the AWS stack, configure AWS CLI credentials and select the intended account and region first:
-
-```powershell
+# Deploy DynamoDB tables, S3 policy bucket, S3 Vectors bucket/indexes, IAM role, and CloudWatch log group
 aws cloudformation deploy `
   --template-file infrastructure/starter_stack.yaml `
   --stack-name udacity-agentcore `
   --region us-east-1 `
   --capabilities CAPABILITY_NAMED_IAM
+
+# Seed customers, orders, and policy documents
+uv run python infrastructure/seed_data.py
 ```
 
-Dependencies are declared in `pyproject.toml`, and `uv.lock` records the
-resolved versions. After changing dependencies, run `uv lock` and `uv sync`.
+### 4. Create the three Bedrock Knowledge Bases
+
+In the AWS Bedrock Console (`us-east-1`), create three Knowledge Bases using `amazon.titan-embed-text-v2:0` and the S3 Vectors indexes provisioned by the stack:
+- **Returns** (`policies/returns/` → `returns-policy-index`)
+- **Shipping** (`policies/shipping/` → `shipping-policy-index`)
+- **Warranty** (`policies/warranty/` → `warranty-policy-index`)
+
+Sync all three data sources and paste their IDs into `RETURNS_KB_ID`, `SHIPPING_KB_ID`, and `WARRANTY_KB_ID` in `.env`.
+
+### 5. (Optional) Create the `agent-sessions` table for persistent chat memory
+
+```powershell
+aws dynamodb create-table `
+  --table-name agent-sessions `
+  --attribute-definitions AttributeName=pk,AttributeType=S AttributeName=sk,AttributeType=S `
+  --key-schema AttributeName=pk,KeyType=HASH AttributeName=sk,KeyType=RANGE `
+  --billing-mode PAY_PER_REQUEST `
+  --region us-east-1
+
+aws dynamodb update-time-to-live `
+  --table-name agent-sessions `
+  --time-to-live-specification "Enabled=true,AttributeName=ttl" `
+  --region us-east-1
+```
+
+### 6. Deploy the Guardrail, AgentCore Runtime, Memory, and Observability
+
+```powershell
+uv run --project . python -m multi_agent_ecommerce_rag.agent_orchestrator deploy
+```
+
+Copy the printed `AGENTCORE_RUNTIME_ARN`, `GUARDRAIL_ID`, and `GUARDRAIL_VERSION` values into `.env`.
+
+### 7. Run, test, and explore
+
+```powershell
+# Automated validation (task2 runs offline; all verifies live AWS resources)
+uv run python tests/test_agent.py task2
+uv run python tests/test_agent.py all
+
+# Built-in 3 scenarios (refund, policy, arithmetic)
+uv run --project . python -m multi_agent_ecommerce_rag.agent_orchestrator test
+
+# Interactive terminal chat (supports resuming a Session ID via DynamoDB agent-sessions)
+uv run --project . python -m multi_agent_ecommerce_rag.agent_orchestrator chat
+
+# Call the deployed AgentCore Runtime directly
+uv run --project . python -m multi_agent_ecommerce_rag.agent_orchestrator invoke "What is my order status?" CUST-001
+
+# Layered governance checks (16-case suite & full RateLimiter/KillSwitch pipeline demo)
+uv run --project . python -m multi_agent_ecommerce_rag.governance
+uv run --project . python -m multi_agent_ecommerce_rag.governance pipeline
+
+# Launch the Streamlit web chat UI
+uv run --with streamlit streamlit run app.py
+```
+
+When finished experimenting, run `uv run python infrastructure/cleanup.py` and delete the `agent-sessions` table if created to avoid ongoing AWS charges.
 
 ## Project Layout
 
@@ -268,7 +299,7 @@ resolved versions. After changing dependencies, run `uv lock` and `uv sync`.
 | `src/multi_agent_ecommerce_rag/governance.py` | Layered Bedrock Guardrail governance pipeline, rate limiter, kill switch, metrics, and audit log |
 | `src/multi_agent_ecommerce_rag/session_storage.py` | DynamoDB-backed Strands `SessionRepository` (`agent-sessions` table) |
 | `app.py` | Local Streamlit customer-support chat UI wired to the deployed AgentCore Runtime |
-| `smoke/` | Manual smoke-test scripts for Refund Agent and Guardrail checks |
+| `smoke_tests/` | Manual smoke-test scripts for Refund Agent and Guardrail checks |
 | `tests/` | Project and AWS-backed validation checks |
 | `progress-docs/` | Project report and deployment evidence |
 | `agents&tools_reference.md` | Agent graph and role reference |
