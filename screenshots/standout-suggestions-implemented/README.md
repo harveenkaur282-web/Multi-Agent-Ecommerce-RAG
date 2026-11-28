@@ -55,3 +55,11 @@ Created the `agent-sessions` DynamoDB table via AWS CLI (`pk` HASH + `sk` RANGE,
 ![Table ARN and wait table-exists completion for agent-sessions](./07-agent-sessions-create-cli-2.jpg)
 
 ![DynamoDB Console showing agent-sessions Active with pk and sk keys](./08-agent-sessions-console-active.png)
+
+TTL was enabled on the `ttl` attribute (`aws dynamodb update-time-to-live`), verified via `aws dynamodb describe-table` (`Status: ACTIVE`, `PAY_PER_REQUEST`, keys `pk`/`sk`), and confirmed as `On` in the DynamoDB Console.
+
+![AWS CLI update-time-to-live enabling ttl on agent-sessions](./09-agent-sessions-ttl-cli.png)
+
+![AWS CLI describe-table verifying ACTIVE status and key schema](./10-agent-sessions-describe-cli.jpg)
+
+![DynamoDB Console showing Time to Live On for attribute ttl](./11-agent-sessions-ttl-console.png)

@@ -149,3 +149,9 @@ See [standout-suggestions-implemented/README.md](./standout-suggestions-implemen
 ![Table ARN and wait table-exists completion for agent-sessions](./standout-suggestions-implemented/07-agent-sessions-create-cli-2.jpg)
 
 ![DynamoDB Console showing agent-sessions Active](./standout-suggestions-implemented/08-agent-sessions-console-active.png)
+
+![AWS CLI enabling TTL on agent-sessions](./standout-suggestions-implemented/09-agent-sessions-ttl-cli.png)
+
+![AWS CLI describe-table confirming ACTIVE status](./standout-suggestions-implemented/10-agent-sessions-describe-cli.jpg)
+
+![DynamoDB Console confirming TTL On for agent-sessions](./standout-suggestions-implemented/11-agent-sessions-ttl-console.png)

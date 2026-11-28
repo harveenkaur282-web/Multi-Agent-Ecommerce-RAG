@@ -1454,6 +1454,14 @@ To support turn-by-turn conversation recall across chat restarts alongside Agent
 
 ![DynamoDB Console showing agent-sessions Active with pk and sk keys](./images/agent-sessions-console-active.png)
 
+TTL was then enabled on the `ttl` attribute via `aws dynamodb update-time-to-live`, verified with `aws dynamodb describe-table` (`Status: ACTIVE`, `PAY_PER_REQUEST`, keys `pk` HASH and `sk` RANGE), and confirmed as `On` in the DynamoDB Console.
+
+![AWS CLI update-time-to-live enabling ttl on agent-sessions](./images/agent-sessions-ttl-cli.png)
+
+![AWS CLI describe-table verifying ACTIVE status and key schema](./images/agent-sessions-describe-cli.jpg)
+
+![DynamoDB Console showing Time to Live On for attribute ttl](./images/agent-sessions-ttl-console.png)
+
 #### Runtime deployment implementation and result
 
 `deploy_to_agentcore_runtime()` now assembles the runtime environment, writes the runtime settings through `agentcore_cli.configure_runtime()`, invokes the AgentCore CLI deployment, reads the recorded ARN, and waits for the runtime to become `READY`:
