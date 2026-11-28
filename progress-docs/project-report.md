@@ -985,7 +985,7 @@ return Agent(
 )
 ```
 
-The system prompt directs the agent to make the eligibility decision; the mutation tool itself checks that the keyed order exists, but does not independently enforce delivery status or tier/date eligibility. Add deterministic eligibility and authorization checks before relying on this mutation path in production. The Policy Agent's Knowledge Base retrieval builder is now implemented and manually exercised (see Step 10); the Orchestrator builder and routing tools are implemented, but their live end-to-end behavior remains unverified.
+The system prompt directs the agent to make the eligibility decision; the mutation tool itself checks that the keyed order exists, but does not independently enforce delivery status or tier/date eligibility. Add deterministic eligibility and authorization checks before relying on this mutation path in production. The Policy Agent's Knowledge Base retrieval builder is implemented and manually exercised (see Step 10). Representative live Orchestrator requests also succeeded, although the full set of routes and failure paths has not been exhaustively verified.
 
 #### Refund Agent Smoke Tests — 2026-11-26
 
@@ -1216,9 +1216,49 @@ The Orchestrator's TODO marker lines above the model, prompt, tools, and Agent a
 
 ### Step 13 — Orchestrator Routing Tools and Task 2 Validation
 
-The four routing tools now invoke their corresponding worker agents through `_run_and_store`, which checks the session state, captures the current version, traces the worker call, and persists the result using the Workflow State update helper. The Refund route additionally refuses to start when `inventory_agent` findings are missing and includes those findings in its prompt. The Communication route passes the original request and current Inventory, Policy, and Refund findings to the Communication Agent. The Policy route accepts `customer_id` as well as `session_id` and `request`, so it can validate that the policy result is stored in the initialized customer's session, matching the Orchestrator prompt's identifier-preservation instruction.
+The four routing tools now invoke their corresponding worker agents through `_run_and_store`, which checks the session state, captures the current version, traces the worker call, and persists the result using the Workflow State update helper. The Refund route additionally refuses to start when `inventory_agent` findings are missing and includes those findings in its prompt:
 
-The Orchestrator is assembled with the configured orchestrator model and five tools: `initialize_session`, `route_to_inventory_agent`, `route_to_policy_agent`, `route_to_refund_agent`, and `route_to_communication_agent`. The obsolete TODO marker lines have been removed; the implemented tool bodies and Agent assembly remain documented by their explanatory comments.
+```python
+state = _require_state(session_id, customer_id)
+inventory_findings = state.get("inventory_agent")
+if not inventory_findings:
+    return (
+        "Refund assessment not started: inventory findings are missing. "
+        "Call route_to_inventory_agent first."
+    )
+
+prompt = (
+    f"Session ID: {session_id}. Customer ID: {customer_id}. "
+    f"Customer return request: {request}\n"
+    f"Inventory findings from WorkflowState:\n{inventory_findings}\n"
+    "Call get_inventory_context first. Initiate a return ONLY if "
+    "the order is verified eligible and the customer requested one."
+)
+return _run_and_store(
+    session_id, "refund_agent", refund_agent, prompt, customer_id
+)
+```
+
+The Communication route passes the original request and current Inventory, Policy, and Refund findings to the Communication Agent. The Policy route accepts `customer_id` as well as `session_id` and `request`, so it can validate that the policy result is stored in the initialized customer's session, matching the Orchestrator prompt's identifier-preservation instruction.
+
+The Orchestrator is assembled with the configured orchestrator model and five tools:
+
+```python
+return Agent(
+    name="OrchestratorAgent",
+    model=omodel,
+    system_prompt=system_prompt,
+    tools=[
+        initialize_session,
+        route_to_inventory_agent,
+        route_to_policy_agent,
+        route_to_refund_agent,
+        route_to_communication_agent,
+    ],
+)
+```
+
+This shows which tools are available and their registration order; it does not enforce their execution order. The first/last-call rules remain prompt-guided, while `_require_state` and the Refund-route check guard specific missing-state conditions. The obsolete TODO marker lines have been removed; the implemented tool bodies and Agent assembly remain documented by their explanatory comments.
 
 The test file’s import was corrected to load `multi_agent_ecommerce_rag.agent_orchestrator` from the package layout; its existing scoring and error-handling logic was otherwise left unchanged. Running `python tests/test_agent.py task2` then reported **40/40 points**. These checks cover agent construction, tool counts, model selection, and a static check for Policy Agent thread-pool use; they do not call the workers or prove an end-to-end customer request.
 
@@ -1505,7 +1545,7 @@ These are the decisions reflected in the current infrastructure or target design
 | Orders table key | `customer_id` partition key plus `order_id` sort key. | Supports listing one customer's orders and identifying one order using both key values. | Queries must follow this access pattern; this key does not make arbitrary order attributes searchable. |
 | Workflow state | One item per `session_id`, with a 24-hour TTL and version-based conditional updates. | Provides a shared durable record and prevents stale concurrent writes from silently overwriting newer state. | Create/read/update helpers and bounded conflict retries are implemented in source, but concurrent-write and TTL behavior have not been integration-tested. Expiration is asynchronous. |
 | Orders stream | `NEW_AND_OLD_IMAGES`. | Retains before-and-after item images for possible future event-driven processing. | A stream consumer is not implemented. Stream processing adds operational complexity and may incur additional charges. |
-| Policy storage | Regular S3 bucket for source documents; separate S3 Vectors bucket and one index per policy domain. All three KBs appear `Available`; direct probes return policy text, and the Policy Agent has one combined-query smoke test. | Keeps original documents separate from vector-search data and isolates policy domains. | Ranking, coverage, and retrieval quality are not evaluated; Orchestrator-level routing remains unimplemented. |
+| Policy storage | Regular S3 bucket for source documents; separate S3 Vectors bucket and one index per policy domain. All three KBs appear `Available`; direct probes return policy text, and the Policy Agent has one combined-query smoke test. | Keeps original documents separate from vector-search data and isolates policy domains. | Ranking, coverage, and retrieval quality are not evaluated; the Policy route is implemented, but routing order is prompt-guided rather than mechanically enforced. |
 | Vector settings | `float32`, dimension `1024`, cosine distance, and `AMAZON_BEDROCK_TEXT` as non-filterable metadata. | Matches the intended embedding and retrieval configuration documented for this project. | Dimension must match the embedding model; evaluate retrieval quality with additional queries and verify configuration details as coverage expands. |
 | Naming | Prefix resource names with `ProjectName`; add account/stack-derived uniqueness to bucket names. | Gives resources a recognizable project identity while reducing global S3 name collisions. | AWS naming limits and uniqueness requirements still apply; generated names should be verified after deployment. |
 | Agent coordination | Inventory, Refund, and Policy Agent builders are implemented; the Communication Agent builder includes a JSON-safe Workflow State context tool. The Orchestrator prompt, session helpers, routing tools, and Agent assembly are present. | Separates factual lookup, refund decisions, policy retrieval, and response generation into specialist roles. | Task 2 checks cover construction and tool registration but not execution order or end-to-end routing. The Policy Agent has one manual combined-query smoke test, and the Communication Agent context conversion has only an isolated serialization check. |
