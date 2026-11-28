@@ -20,7 +20,7 @@
       "instrumentation": {
         "enableOtel": false
       },
-      "executionRoleArn": "arn:aws:iam::052761524137:role/udacity-agentcore-agentcore-role",
+      "executionRoleArn": "arn:aws:iam::<ACCOUNT_ID>:role/udacity-agentcore-agentcore-role",
       "envVars": [
         {
           "name": "AWS_REGION",
@@ -32,15 +32,15 @@
         },
         {
           "name": "RETURNS_KB_ID",
-          "value": "CJJAEMRN8R"
+          "value": "<RETURNS_KB_ID>"
         },
         {
           "name": "SHIPPING_KB_ID",
-          "value": "NFPKFKZPHW"
+          "value": "<SHIPPING_KB_ID>"
         },
         {
           "name": "WARRANTY_KB_ID",
-          "value": "FCTFUMDL0O"
+          "value": "<WARRANTY_KB_ID>"
         },
         {
           "name": "AGENT_LOG_GROUP",
@@ -48,7 +48,7 @@
         },
         {
           "name": "GUARDRAIL_ID",
-          "value": "qtzmv9f7e3yl"
+          "value": "<GUARDRAIL_ID>"
         },
         {
           "name": "GUARDRAIL_VERSION",

@@ -2,7 +2,7 @@
 
 NovaMart is a customer-support system built on AWS with the Strands Agents SDK and Amazon Bedrock AgentCore. An Orchestrator (Claude Haiku 4.5) routes incoming requests to four specialist agents (Claude Sonnet 4.5), keeps shared workflow state in DynamoDB, and searches three Bedrock Knowledge Bases in parallel for policy questions.
 
-![NovaMart Multi-Agent E-commerce RAG Demo](./screenshots/novamart-demo-showcase.gif?v=2)
+![NovaMart Multi-Agent E-commerce RAG Demo](./screenshots/novamart-demo-showcase.gif?v=3)
 
 ### Navigation
 
@@ -11,7 +11,7 @@ NovaMart is a customer-support system built on AWS with the Strands Agents SDK a
 | **Multi-agent graph & routing** | [agent_orchestrator.py](./src/multi_agent_ecommerce_rag/agent_orchestrator.py), [config.py](./config.py) | [120/120 validation](./screenshots/02-tasks-passed-120-of-120.png), [demo & test captures](./screenshots/README.md) |
 | **Bedrock Guardrail & AgentCore Runtime** | [agent_orchestrator.py](./src/multi_agent_ecommerce_rag/agent_orchestrator.py), [agentcore_cli.py](./src/multi_agent_ecommerce_rag/agentcore_cli.py) | [Runtime `READY`](./screenshots/04-runtime-deployment-complete.png), [Guardrail v1](./screenshots/06-guardrail-ready.png), [allowed math invoke](./screenshots/09-math-guardrail-allowed.png) |
 | **AgentCore Memory & 3 Knowledge Bases** | [agent_orchestrator.py](./src/multi_agent_ecommerce_rag/agent_orchestrator.py), [bedrock_kb_retrieval.py](./src/multi_agent_ecommerce_rag/bedrock_kb_retrieval.py) | [Memory `ACTIVE`](./screenshots/05-runtime-memory-active.png), [3 KBs `Available`](./screenshots/03-knowledge-bases-available.png) |
-| **Observability & X-Ray tracing** | [agent_orchestrator.py](./src/multi_agent_ecommerce_rag/agent_orchestrator.py), [agent_observability.py](./src/multi_agent_ecommerce_rag/agent_observability.py) | [X-Ray Service Map](./screenshots/15-xray-service-map-after-built-in-test.png), [CloudWatch dashboard](./screenshots/standout-suggestions-implemented/15-cloudwatch-dashboard-complete.png) |
+| **Observability & X-Ray tracing** | [agent_orchestrator.py](./src/multi_agent_ecommerce_rag/agent_orchestrator.py), [agent_observability.py](./src/multi_agent_ecommerce_rag/agent_observability.py) | [X-Ray Service Map (captured after the built-in `test` run)](./screenshots/15-xray-service-map-after-built-in-test.png), [CloudWatch dashboard](./screenshots/standout-suggestions-implemented/15-cloudwatch-dashboard-complete.png) |
 | **Layered governance & adversarial tests** | [governance.py](./src/multi_agent_ecommerce_rag/governance.py), [smoke_tests/](./smoke_tests/) | [16-case suite](./screenshots/standout-suggestions-implemented/01-governance-16-cases.jpg), [pipeline & kill switch](./screenshots/standout-suggestions-implemented/02-governance-pipeline-demo.jpg), [blocked runtime calls](./screenshots/standout-suggestions-implemented/README.md) |
 | **Persistent DynamoDB session memory** | [session_storage.py](./src/multi_agent_ecommerce_rag/session_storage.py) | [agent-sessions table & recall](./screenshots/standout-suggestions-implemented/13-agent-sessions-explore-items.jpg), [full walkthrough](./screenshots/standout-suggestions-implemented/README.md) |
 | **Streamlit web UI** | [app.py](./app.py) | [Live chat UI](./screenshots/standout-suggestions-implemented/16.2-streamlit-order-status.jpg) |
@@ -71,17 +71,11 @@ AWS-backed checks too.
 The all-task validation run scored **120/120** ([score
 capture](./progress-docs/images/validation-score-120.png)), and Task 2 passes **40/40** locally. These checks verify the complete project deliverables; broader production hardening notes are covered in the [project report](./progress-docs/project-report.md).
 
-The Orchestrator prompt asks it to initialize each session first and hand the
-final response to CommunicationAgent. State checks catch missing WorkflowState
-and missing inventory findings for refunds, but code does not mechanically
-guarantee the first and last tool calls on every request. The [project
-report](./progress-docs/project-report.md) describes the observed traces and
-remaining limits.
-
 ### X-Ray service map
 
-This capture was taken after running the built-in test scenarios. It shows the
-client connected to the Orchestrator, worker agents, and Knowledge Base nodes.
+This capture was taken right after running the built-in test command
+(`python -m multi_agent_ecommerce_rag.agent_orchestrator test`). It shows the
+client connected to `NovaMart-Orchestrator`, the worker agents, and the Knowledge Base nodes.
 
 ![X-Ray service map captured after the built-in test run](./screenshots/15-xray-service-map-after-built-in-test.png)
 
@@ -184,7 +178,7 @@ The CloudFormation starter template currently creates:
 
 - DynamoDB tables for customers, orders, and workflow state.
 - An encrypted, versioned S3 bucket for policy documents.
-- An S3 Vectors bucket and a Returns policy vector index.
+- An S3 Vectors bucket with three policy vector indexes (Returns, Shipping, and Warranty).
 
 It also defines the AgentCore execution role and a CloudWatch log group. The
 runtime, Guardrail, Memory, and X-Ray settings are configured separately; see
@@ -232,9 +226,9 @@ aws cloudformation deploy `
 uv run python infrastructure/seed_data.py
 ```
 
-### 4. Create the three Bedrock Knowledge Bases
+### 4. Create the three Knowledge Bases
 
-In the AWS Bedrock Console (`us-east-1`), create three Knowledge Bases using `amazon.titan-embed-text-v2:0` and the S3 Vectors indexes provisioned by the stack:
+In the AWS Console (`us-east-1`), open the **Amazon Bedrock AgentCore** section and go to **Knowledge Bases**. In current console versions this is where Knowledge Bases are listed; the older **Bedrock → Knowledge Bases** menu no longer shows them. Create three Knowledge Bases using `amazon.titan-embed-text-v2:0` and the S3 Vectors indexes provisioned by the stack:
 - **Returns** (`policies/returns/` → `returns-policy-index`)
 - **Shipping** (`policies/shipping/` → `shipping-policy-index`)
 - **Warranty** (`policies/warranty/` → `warranty-policy-index`)

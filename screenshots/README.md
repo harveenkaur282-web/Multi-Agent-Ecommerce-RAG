@@ -7,7 +7,7 @@ This folder holds the curated deliverable screenshots for the project.
 > 2. [3 Bedrock Knowledge Bases (`Available`)](./03-knowledge-bases-available.png)
 > 3. [AgentCore Runtime (`READY`)](./04-runtime-deployment-complete.png) & [AgentCore Memory (`ACTIVE`)](./05-runtime-memory-active.png)
 > 4. [Bedrock Guardrail (`Ready`, v1)](./06-guardrail-ready.png)
-> 5. [X-Ray Service Map (connected agent + KB graph)](./15-xray-service-map-after-built-in-test.png)
+> 5. [X-Ray Service Map (captured after the built-in `test` run; connected agent + KB graph)](./15-xray-service-map-after-built-in-test.png)
 > 6. [Standout extensions showcase](./standout-suggestions-implemented/README.md) (Adversarial Guardrails, DynamoDB Session Memory, CloudWatch Dashboard, Streamlit UI)
 
 The detailed step-by-step captures follow below; full context and code walkthroughs live in [progress-docs/project-report.md](../progress-docs/project-report.md).

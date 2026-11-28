@@ -1,5 +1,13 @@
+import os
+
 import boto3
-gid, ver = "qtzmv9f7e3yl", "1"
+from dotenv import load_dotenv
+
+load_dotenv()
+gid = os.getenv("GUARDRAIL_ID")
+ver = os.getenv("GUARDRAIL_VERSION", "1")
+if not gid:
+    raise SystemExit("GUARDRAIL_ID is not set. Add it to .env first.")
 client = boto3.client("bedrock-runtime", region_name="us-east-1")
 tests = [
     ("ALLOW", "How much would 5 items at $29.99 be with a 10% discount?"),

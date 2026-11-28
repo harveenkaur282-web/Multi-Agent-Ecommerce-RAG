@@ -766,7 +766,7 @@ The following S3 console views verify the policy bucket prefix, the three policy
 To verify the uploaded objects independently from the AWS Console, the policy bucket was listed recursively with the AWS CLI:
 
 ```powershell
-aws s3 ls s3://udacity-agentcore-policy-docs-052761524137-a7483bb0/policies/ --recursive
+aws s3 ls s3://udacity-agentcore-policy-docs-<ACCOUNT_ID>-a7483bb0/policies/ --recursive
 ```
 
 The command returned six objects: two return-policy files under `policies/returns/`, two shipping-policy files under `policies/shipping/`, and two warranty-policy files under `policies/warranty/`.
@@ -1504,7 +1504,7 @@ Three adversarial categories (competitor mention, legal threat, and prompt-injec
 
 #### Persistent Conversation Memory: DynamoDB `agent-sessions` Table
 
-To keep turn-by-turn conversation history across chat restarts alongside AgentCore Memory (`SESSION_SUMMARY`), I created the `agent-sessions` DynamoDB table via the AWS CLI in `us-east-1` with a composite key (`pk` HASH, `sk` RANGE) and `PAY_PER_REQUEST` billing (`arn:aws:dynamodb:us-east-1:052761524137:table/agent-sessions`), following the single-table pattern from the [AWS Database Blog (`strands-dynamodb-storage`)](https://aws.amazon.com/blogs/database/introducing-strands-dynamodb-storage-durable-agent-storage-for-the-strands-agents-sdk/). `aws dynamodb wait table-exists` completed cleanly, and the DynamoDB Console lists `agent-sessions` as `Active` alongside `udacity-agentcore-customers`, `udacity-agentcore-orders`, and `udacity-agentcore-workflow-state`.
+To keep turn-by-turn conversation history across chat restarts alongside AgentCore Memory (`SESSION_SUMMARY`), I created the `agent-sessions` DynamoDB table via the AWS CLI in `us-east-1` with a composite key (`pk` HASH, `sk` RANGE) and `PAY_PER_REQUEST` billing (`arn:aws:dynamodb:us-east-1:<ACCOUNT_ID>:table/agent-sessions`), following the single-table pattern from the [AWS Database Blog (`strands-dynamodb-storage`)](https://aws.amazon.com/blogs/database/introducing-strands-dynamodb-storage-durable-agent-storage-for-the-strands-agents-sdk/). `aws dynamodb wait table-exists` completed cleanly, and the DynamoDB Console lists `agent-sessions` as `Active` alongside `udacity-agentcore-customers`, `udacity-agentcore-orders`, and `udacity-agentcore-workflow-state`.
 
 **Why a single-table layout with zero-padded sort keys:** Storing sessions (`sk = META`), agent state (`sk = AGENT#<agent_id>`), and messages (`sk = MSG#<agent_id>#<00000001>`) under one partition key (`pk = SESSION#<session_id>`) lets one DynamoDB `Query` with `begins_with("MSG#OrchestratorAgent#")` pull the full transcript in chronological order. Padding message IDs to 8 digits keeps lexicographical order aligned with numeric order. Saving the Strands dataclass dict as a JSON `payload` string avoids DynamoDB `float`/`Decimal` conversion issues, and `ttl` cleans up old sessions after 7 days.
 
@@ -2066,7 +2066,7 @@ These map screenshots were captured after the redeployment and three CLI smoke i
 
 #### Service map captured after the built-in test run
 
-This separate X-Ray service-map capture was provided after the built-in test command. It shows the client connected to NovaMart-Orchestrator and the remote worker and Knowledge Base nodes. The aggregate map confirms the visible topology; individual request outcomes should still be checked in trace details.
+This X-Ray service-map capture was taken right after running the built-in test command (`python -m multi_agent_ecommerce_rag.agent_orchestrator test`). It shows the client connected to `NovaMart-Orchestrator`, the remote worker nodes (`InventoryAgent`, `PolicyAgent`, `RefundAgent`, `CommunicationAgent`), and the three Knowledge Base nodes. The aggregate map confirms the visible topology; individual request outcomes should still be checked in trace details.
 
 ![X-Ray service map captured after the built-in test run](../screenshots/15-xray-service-map-after-built-in-test.png)
 
