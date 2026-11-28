@@ -155,3 +155,27 @@ See [standout-suggestions-implemented/README.md](./standout-suggestions-implemen
 ![AWS CLI describe-table confirming ACTIVE status](./standout-suggestions-implemented/10-agent-sessions-describe-cli.jpg)
 
 ![DynamoDB Console confirming TTL On for agent-sessions](./standout-suggestions-implemented/11-agent-sessions-ttl-console.png)
+
+#### Persistent conversation memory: cross-restart recall & DynamoDB items
+
+These captures show Session 1 (`mem-demo-1`) querying `ORD-27176`, exiting, restarting a new process with the same Session ID `mem-demo-1`, recalling `ORD-27176` in `5.6s`, and the 12 persisted items (`META`, `AGENT#OrchestratorAgent`, and 10 ordered `MSG` records with TTL) in DynamoDB `agent-sessions`.
+
+![Session 1 start with mem-demo-1](./standout-suggestions-implemented/12.1-chat-session1-start.jpg)
+
+![Session 1 DynamoDB memory attached and Inventory lookup](./standout-suggestions-implemented/12.2-chat-session1-memory-attached-and-inventory.jpg)
+
+![Session 1 CommunicationAgent handoff](./standout-suggestions-implemented/12.3-chat-session1-communication-handoff.jpg)
+
+![Session 1 Workflow State summary](./standout-suggestions-implemented/12.4-chat-session1-workflow-state.jpg)
+
+![Session 1 final response](./standout-suggestions-implemented/12.5-chat-session1-response.jpg)
+
+![Session 1 quit and Session 2 resume with mem-demo-1](./standout-suggestions-implemented/12.6-chat-session1-quit-and-session2-resume.jpg)
+
+![Session 2 recall query](./standout-suggestions-implemented/12.7-chat-session2-recall-query.jpg)
+
+![Session 2 recall response part 1](./standout-suggestions-implemented/12.8-chat-session2-recall-response-1.jpg)
+
+![Session 2 recall response part 2 and X-Ray trace](./standout-suggestions-implemented/12.9-chat-session2-recall-response-2-and-trace.jpg)
+
+![DynamoDB agent-sessions Explore items showing 12 persisted rows](./standout-suggestions-implemented/13-agent-sessions-explore-items.jpg)

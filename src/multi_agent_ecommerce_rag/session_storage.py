@@ -5,6 +5,11 @@ Single-table key layout (default table: ``agent-sessions``):
     sk = META                      -> Session metadata
     sk = AGENT#<agent_id>          -> SessionAgent state
     sk = MSG#<agent_id>#<00000001> -> Ordered SessionMessage
+
+Design reference:
+    AWS Database Blog — Introducing strands-dynamodb-storage: Durable agent
+    storage for the Strands Agents SDK:
+    https://aws.amazon.com/blogs/database/introducing-strands-dynamodb-storage-durable-agent-storage-for-the-strands-agents-sdk/
 """
 
 from __future__ import annotations

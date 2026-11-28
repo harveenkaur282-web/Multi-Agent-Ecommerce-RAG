@@ -1394,7 +1394,75 @@ The runtime returned a full customer-facing answer rather than either blocked me
 
 #### Adversarial Guardrail Validation & Layered Governance Pipeline (Standout Stretch)
 
-To demonstrate real-world safety validation beyond the baseline checks, the standalone [governance module](../src/multi_agent_ecommerce_rag/governance.py) was extended with a layered defense pipeline (`RateLimiter` → `KillSwitch` → Input Guardrail → Agent → Output Guardrail → `MetricsDashboard` + `AuditLog`), backed by offline mocked unit tests in [tests/test_governance.py](../tests/test_governance.py) (6/6 passing) and live Bedrock/AgentCore adversarial runs.
+To demonstrate real-world safety validation beyond the baseline checks, the standalone [governance module](../src/multi_agent_ecommerce_rag/governance.py) implements a layered defense pipeline around Amazon Bedrock Guardrails (`bedrock-runtime.apply_guardrail()`):
+
+```text
+Customer Request
+  -> RateLimiter (token bucket: 1 token per request)
+  -> KillSwitch check (auto-trips on violation spike; cooldown prevents flapping)
+  -> Input Guardrail (Content, PII, Topic, Word)
+  -> Agent execution
+  -> Output Guardrail (Content, PII, Topic, Word)
+  -> MetricsDashboard + AuditLog (+ KillSwitch on violations)
+```
+
+> [!IMPORTANT]
+> **Concept — Separation of Concerns & Fail-Closed Safety:** `apply_guardrail(text, direction)` is intentionally a pure text scanner (`ALLOWED`, `BLOCKED`, or `ANONYMIZED`). Rate limiting, kill-switch tracking, metrics, and compliance audit logging live at the **pipeline layer** (`run_governed_request()`), so one customer request consumes **one** rate-limit token and records **one** metric entry instead of double-counting input and output scans. Any Bedrock client error or unexpected guardrail action fails closed (propagates or blocks) rather than approving unsafe text.
+
+> [!NOTE]
+> **Concept — Token Bucket (`RateLimiter`) vs. Sliding-Window Circuit Breaker (`KillSwitch`):**
+> - **Token bucket** smooths traffic bursts: tokens refill continuously at `rate_per_sec` up to `burst`, protecting downstream LLMs from request floods.
+> - **Sliding-window kill switch with cooldown** monitors safety violations (`max_violations` inside `window_seconds`). Once tripped, it stays open for `cooldown_seconds` to prevent flapping, emits `GuardrailViolations` / `KillSwitchTriggered` metrics to CloudWatch (`NovaMart/Governance`) without ever breaking the request path if telemetry fails, and resets cleanly after cooldown.
+
+Key implementation snippets from [governance.py](../src/multi_agent_ecommerce_rag/governance.py):
+
+```python
+class KillSwitch:
+    """Trips after max_violations blocked requests inside window_seconds,
+    then stays tripped for cooldown_seconds (prevents flapping)."""
+
+    def record_violation(self, reason: str) -> None:
+        now = time.monotonic()
+        newly_triggered = False
+        with self._lock:
+            self.violations.append((now, reason))
+            cutoff = now - self.window_seconds
+            self.violations = [(ts, r) for ts, r in self.violations if ts > cutoff]
+            if len(self.violations) >= self.max_violations and self.triggered_at is None:
+                self.triggered_at = now
+                newly_triggered = True
+        self._emit_metric("GuardrailViolations")
+        if newly_triggered:
+            self._emit_metric("KillSwitchTriggered")
+
+    def is_triggered(self) -> bool:
+        now = time.monotonic()
+        with self._lock:
+            if self.triggered_at is None:
+                return False
+            if now - self.triggered_at >= self.cooldown_seconds:
+                self.triggered_at = None
+                self.violations.clear()
+                return False
+            return True
+```
+
+```python
+def run_governed_request(user_input: str, agent_fn: Callable[[str], str], ...) -> PipelineResult:
+    if not limiter.allow_request():
+        return finalize("RATE_LIMITED", RATE_LIMITED_RESPONSE, [], "RATE_LIMIT")
+    if breaker.is_triggered():
+        return finalize("KILL_SWITCH_ACTIVE", KILL_SWITCH_RESPONSE, [], "KILL_SWITCH")
+
+    input_scan = scanner(user_input, "INPUT")
+    if input_scan["action"] == "BLOCKED":
+        breaker.record_violation(", ".join(input_scan["policies"]) or "INPUT_BLOCKED")
+        return finalize("BLOCKED", BLOCKED_INPUT_RESPONSE, input_scan["policies"], "INPUT_GUARDRAIL")
+
+    raw_output = str(agent_fn(input_scan["text"] or ""))
+    output_scan = scanner(raw_output, "OUTPUT")
+    ...
+```
 
 ##### 1. 16-case Bedrock Guardrail suite (`python -m multi_agent_ecommerce_rag.governance`)
 
@@ -1446,7 +1514,10 @@ Three adversarial categories (competitor mention, legal threat, and prompt-injec
 
 #### Persistent Conversation Memory — DynamoDB `agent-sessions` Table (Standout Stretch, Step 1)
 
-To support turn-by-turn conversation recall across chat restarts alongside AgentCore Memory (`SESSION_SUMMARY`), the `agent-sessions` DynamoDB table was created via the AWS CLI in `us-east-1` with a composite single-table key schema (`pk` HASH, `sk` RANGE) and `PAY_PER_REQUEST` billing (`arn:aws:dynamodb:us-east-1:052761524137:table/agent-sessions`). `aws dynamodb wait table-exists` completed cleanly, and the DynamoDB Console lists `agent-sessions` as `Active` alongside `udacity-agentcore-customers`, `udacity-agentcore-orders`, and `udacity-agentcore-workflow-state`.
+To support turn-by-turn conversation recall across chat restarts alongside AgentCore Memory (`SESSION_SUMMARY`), the `agent-sessions` DynamoDB table was created via the AWS CLI in `us-east-1` with a composite single-table key schema (`pk` HASH, `sk` RANGE) and `PAY_PER_REQUEST` billing (`arn:aws:dynamodb:us-east-1:052761524137:table/agent-sessions`), following the single-table DynamoDB durable agent storage pattern described in the [AWS Database Blog (`strands-dynamodb-storage`)](https://aws.amazon.com/blogs/database/introducing-strands-dynamodb-storage-durable-agent-storage-for-the-strands-agents-sdk/). `aws dynamodb wait table-exists` completed cleanly, and the DynamoDB Console lists `agent-sessions` as `Active` alongside `udacity-agentcore-customers`, `udacity-agentcore-orders`, and `udacity-agentcore-workflow-state`.
+
+> [!NOTE]
+> **Concept — Single-Table Design & Zero-Padded Sort Keys:** Storing sessions (`sk = META`), agent state (`sk = AGENT#<agent_id>`), and ordered messages (`sk = MSG#<agent_id>#<00000001>`) under one partition key (`pk = SESSION#<session_id>`) lets a single DynamoDB `Query` with `begins_with("MSG#OrchestratorAgent#")` fetch a conversation's entire transcript in exact chronological order (lexicographical sort matches numeric order because message IDs are zero-padded to 8 digits). Serializing the Strands dataclass dict into a JSON `payload` attribute avoids DynamoDB `float`/`Decimal` conversion issues, while `ttl` expires old sessions automatically after 7 days.
 
 ![AWS CLI create-table command for agent-sessions](./images/agent-sessions-create-cli-1.png)
 
@@ -1461,6 +1532,96 @@ TTL was then enabled on the `ttl` attribute via `aws dynamodb update-time-to-liv
 ![AWS CLI describe-table verifying ACTIVE status and key schema](./images/agent-sessions-describe-cli.jpg)
 
 ![DynamoDB Console showing Time to Live On for attribute ttl](./images/agent-sessions-ttl-console.png)
+
+#### Persistent Conversation Memory — Strands `DynamoDbSessionStorage` Integration & Cross-Restart Recall (Steps 2–4)
+
+`DynamoDbSessionStorage(SessionRepository)` and `build_dynamodb_session_manager()` were implemented in [session_storage.py](../src/multi_agent_ecommerce_rag/session_storage.py) (195 lines) and wired optionally into `build_orchestrator_agent()`, `build_agent_graph()`, and `run_chat()`. Task 2 structural checks continued to pass **40/40 (100%)**.
+
+> [!TIP]
+> **Concept — Deterministic `agent_id` for Session Rehydration:** Strands' `RepositorySessionManager` keys agent state and messages by `(session_id, agent_id)`. Passing an explicit `agent_id="OrchestratorAgent"` to `Agent(...)` ensures that when a fresh process restarts with the same `session_id`, Strands queries the exact same `AGENT#OrchestratorAgent` and `MSG#OrchestratorAgent#*` items and reloads the prior conversation turns automatically.
+
+Key implementation snippets from [session_storage.py](../src/multi_agent_ecommerce_rag/session_storage.py) and [agent_orchestrator.py](../src/multi_agent_ecommerce_rag/agent_orchestrator.py):
+
+```python
+class DynamoDbSessionStorage(SessionRepository):
+    def _put(self, session_id: str, sk: str, entity_type: str, data: dict[str, Any], *, if_not_exists: bool = False) -> None:
+        kwargs: dict[str, Any] = {
+            "Item": {
+                "pk": f"SESSION#{session_id}",
+                "sk": sk,
+                "entity_type": entity_type,
+                "updated_at": datetime.now(timezone.utc).isoformat(),
+                "ttl": int(time.time()) + self.ttl_seconds,
+                "payload": json.dumps(data, default=str),
+            }
+        }
+        if if_not_exists:
+            kwargs["ConditionExpression"] = "attribute_not_exists(pk)"
+        self._table.put_item(**kwargs)
+
+    def list_messages(self, session_id: str, agent_id: str, limit: int | None = None, offset: int = 0, **kwargs: Any) -> list[SessionMessage]:
+        items = []
+        query_kwargs = {
+            "KeyConditionExpression": Key("pk").eq(f"SESSION#{session_id}")
+            & Key("sk").begins_with(f"MSG#{agent_id}#"),
+            "ScanIndexForward": True,
+        }
+        while True:
+            resp = self._table.query(**query_kwargs)
+            items.extend(resp.get("Items", []))
+            if "LastEvaluatedKey" not in resp:
+                break
+            query_kwargs["ExclusiveStartKey"] = resp["LastEvaluatedKey"]
+        sliced = items[offset : offset + limit] if limit is not None else items[offset:]
+        return [SessionMessage.from_dict(json.loads(i["payload"])) for i in sliced]
+```
+
+```python
+# agent_orchestrator.py — optional wiring inside build_agent_graph()
+session_manager = None
+sessions_table = os.getenv("AGENT_SESSIONS_TABLE", "agent-sessions")
+if session_id and sessions_table:
+    from session_storage import build_dynamodb_session_manager
+    session_manager = build_dynamodb_session_manager(
+        session_id=session_id,
+        table_name=sessions_table,
+        region_name=config.AWS_REGION,
+    )
+```
+
+##### How local DynamoDB session storage complements AgentCore Memory
+
+| Dimension | DynamoDB `agent-sessions` (`DynamoDbSessionStorage`) | AgentCore Memory (`SESSION_SUMMARY`) |
+|---|---|---|
+| **Granularity** | Exact, ordered turn-by-turn user, assistant, and tool messages | Cloud-extracted semantic summaries |
+| **Scope** | Within-session continuity across process restarts | Cross-session conversational context (7-day expiry) |
+| **Control** | Direct boto3/DynamoDB storage with `pk`/`sk` and TTL | Fully managed Amazon Bedrock AgentCore service |
+
+##### Live cross-restart recall test (`mem-demo-1`)
+
+1. **Session 1 (`mem-demo-1`, X-Ray `1-6b0b15d3-0898d970ed9f52223b28d4ee`)**: Started `chat` with Session ID `mem-demo-1`, confirmed `Session memory: DynamoDB 'agent-sessions' (session mem-demo-1)`, asked *"what is the status of order ORD-27176?"* (`InventoryAgent → CommunicationAgent`, `36.9s`), and exited with `quit`.
+2. **Session 2 (restarted process resuming `mem-demo-1`, X-Ray `1-6b0b1683-161c4fce61679ba13dcaf1b6`)**: Resumed `mem-demo-1` and asked *"Which order did I just ask you about in my earlier message?"*. Responded in `5.6s` with the `ORD-27176` details (`Wireless Headphones Pro`, `Return Initiated`, `RET-1FD841A57B`) without re-invoking `InventoryAgent`.
+3. **DynamoDB persistence verification**: Scanning `agent-sessions` returned **12 items** for `SESSION#mem-demo-1`: `META` (`SESSION`), `AGENT#OrchestratorAgent` (`AGENT`), and **10 ordered `MSG#OrchestratorAgent#*` (`MESSAGE`) items** across both runs (`17:56:35`–`17:57:10` and `17:59:31`–`17:59:35`), each stamped with a 7-day `ttl`. *(Note: In `run_chat()`, the printed `AGENT RESPONSE` prefers `WorkflowState['communication_agent']` when already populated for that session, while `agent-sessions` independently persists the Orchestrator's full message history across both turns.)*
+
+![Session 1 starts with Session ID mem-demo-1](./images/chat-session1-start.jpg)
+
+![Session 1 attaches DynamoDB session memory and routes to InventoryAgent](./images/chat-session1-memory-attached-and-inventory.jpg)
+
+![Session 1 hands off from InventoryAgent to CommunicationAgent](./images/chat-session1-communication-handoff.jpg)
+
+![Session 1 Workflow State summary](./images/chat-session1-workflow-state.jpg)
+
+![Session 1 final order-status response](./images/chat-session1-response.jpg)
+
+![Session 1 exits with quit and Session 2 restarts with the same Session ID mem-demo-1](./images/chat-session1-quit-and-session2-resume.jpg)
+
+![Session 2 resumes DynamoDB session memory and asks which order was discussed earlier](./images/chat-session2-recall-query.jpg)
+
+![Session 2 returns ORD-27176 details in 5.6s without re-calling InventoryAgent](./images/chat-session2-recall-response-1.jpg)
+
+![Session 2 completes recall response and publishes X-Ray trace](./images/chat-session2-recall-response-2-and-trace.jpg)
+
+![DynamoDB Console Explore items showing 12 persisted items for SESSION#mem-demo-1](./images/agent-sessions-explore-items.jpg)
 
 #### Runtime deployment implementation and result
 

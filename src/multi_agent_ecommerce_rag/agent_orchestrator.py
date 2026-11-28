@@ -804,6 +804,7 @@ def build_orchestrator_agent(
     refund_agent:         Agent,
     policy_agent:         Agent,
     communication_agent:  Agent,
+    session_manager=None,
 ) -> Agent:
     """
     Build the Orchestrator Agent that routes requests and manages WorkflowState.
@@ -1084,8 +1085,10 @@ def build_orchestrator_agent(
 
     return Agent(
         name="OrchestratorAgent",
+        agent_id="OrchestratorAgent",
         model=omodel,
         system_prompt=system_prompt,
+        session_manager=session_manager,
         tools=[
             initialize_session,
             route_to_inventory_agent,
@@ -1119,18 +1122,35 @@ def _apply_guardrail(agents: list) -> None:
                                 guardrail_version=guardrail_version)
 
 
-def build_agent_graph(verbose: bool = False) -> Agent:
+def build_agent_graph(
+    verbose: bool = False,
+    session_id: Optional[str] = None,
+) -> Agent:
     """Build all five agents, apply the guardrail, return the orchestrator."""
     def _ok(label):
         if verbose:
             print(f"  {_C.GRY}          {_C.OK}[OK]{_C.RESET}{_C.GRY}  {label}{_C.RESET}", flush=True)
+
+    session_manager = None
+    sessions_table = os.getenv("AGENT_SESSIONS_TABLE", "agent-sessions")
+    if session_id and sessions_table:
+        from session_storage import build_dynamodb_session_manager
+        session_manager = build_dynamodb_session_manager(
+            session_id=session_id,
+            table_name=sessions_table,
+            region_name=config.AWS_REGION,
+        )
 
     inventory_agent     = build_inventory_agent();     _ok('InventoryAgent')
     refund_agent        = build_refund_agent();        _ok('RefundAgent')
     policy_agent        = build_policy_agent();        _ok('PolicyAgent')
     communication_agent = build_communication_agent(); _ok('CommunicationAgent')
     orchestrator = build_orchestrator_agent(
-        inventory_agent, refund_agent, policy_agent, communication_agent
+        inventory_agent,
+        refund_agent,
+        policy_agent,
+        communication_agent,
+        session_manager=session_manager,
     )
     _ok('Orchestrator')
     _apply_guardrail([inventory_agent, refund_agent, policy_agent,
@@ -1138,6 +1158,9 @@ def build_agent_graph(verbose: bool = False) -> Agent:
     if verbose and config.GUARDRAIL_ID:
         print(f"  {_C.GRY}          Guardrail {config.GUARDRAIL_ID} "
               f"(v{config.GUARDRAIL_VERSION}) attached to all agents{_C.RESET}")
+    if verbose and session_manager is not None:
+        print(f"  {_C.GRY}          Session memory: DynamoDB '{sessions_table}' "
+              f"(session {session_id}){_C.RESET}")
     return orchestrator
 
 
@@ -1884,7 +1907,10 @@ def run_chat() -> None:
         input(f"  Enter Customer ID (default: CUST-001): ").strip()
         or "CUST-001"
     )
-    session_id  = str(uuid.uuid4())[:8]
+    session_id = (
+        input(f"  Enter Session ID to resume (blank for new): ").strip()
+        or str(uuid.uuid4())[:8]
+    )
     print()
     print(f"  {_C.GRY}Session  : {_C.RESET}{_C.BOLD}{session_id}{_C.RESET}")
     print(f"  {_C.GRY}Customer : {_C.RESET}{_C.BOLD}{customer_id}{_C.RESET}")
@@ -1894,7 +1920,7 @@ def run_chat() -> None:
     # ── Build agents and show initialization order.
     print(f"  {_C.GRY}[SYSTEM]  Initializing agent graph...{_C.RESET}")
     setup_logging(to_cloudwatch=True)
-    orchestrator = build_agent_graph(verbose=True)
+    orchestrator = build_agent_graph(verbose=True, session_id=session_id)
     print(f"  {_C.GRY}[SYSTEM]  All 5 agents ready.{_C.RESET}")
     print()
 

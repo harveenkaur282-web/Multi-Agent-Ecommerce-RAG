@@ -50,6 +50,8 @@ Each adversarial prompt was sent directly to the live deployed runtime (`udacity
 
 Created the `agent-sessions` DynamoDB table via AWS CLI (`pk` HASH + `sk` RANGE, `PAY_PER_REQUEST`, region `us-east-1`, ARN `arn:aws:dynamodb:us-east-1:052761524137:table/agent-sessions`) and verified it is `Active` in the AWS Console alongside the three existing NovaMart tables.
 
+**Reference:** [Introducing strands-dynamodb-storage: Durable agent storage for the Strands Agents SDK (AWS Database Blog)](https://aws.amazon.com/blogs/database/introducing-strands-dynamodb-storage-durable-agent-storage-for-the-strands-agents-sdk/)
+
 ![AWS CLI create-table command for agent-sessions](./06-agent-sessions-create-cli-1.png)
 
 ![Table ARN and wait table-exists completion for agent-sessions](./07-agent-sessions-create-cli-2.jpg)
@@ -63,3 +65,36 @@ TTL was enabled on the `ttl` attribute (`aws dynamodb update-time-to-live`), ver
 ![AWS CLI describe-table verifying ACTIVE status and key schema](./10-agent-sessions-describe-cli.jpg)
 
 ![DynamoDB Console showing Time to Live On for attribute ttl](./11-agent-sessions-ttl-console.png)
+
+## 5. Persistent Conversation Memory — Cross-Restart Chat Recall & DynamoDB Items (Steps 2–4)
+
+Integrated `DynamoDbSessionStorage(SessionRepository)` + `RepositorySessionManager` ([session_storage.py](../../src/multi_agent_ecommerce_rag/session_storage.py)) into `OrchestratorAgent` and `run_chat()`.
+
+- **Session 1 (`mem-demo-1`, X-Ray `1-6b0b15d3-0898d970ed9f52223b28d4ee`):** Attached `Session memory: DynamoDB 'agent-sessions' (session mem-demo-1)`, asked *"what is the status of order ORD-27176?"*, routed `InventoryAgent → CommunicationAgent` (`36.9s`), and exited with `quit`.
+- **Session 2 (fresh process resuming `mem-demo-1`, X-Ray `1-6b0b1683-161c4fce61679ba13dcaf1b6`):** Re-attached to `mem-demo-1` and asked *"Which order did I just ask you about in my earlier message?"*. Responded in `5.6s` with `ORD-27176` (`Wireless Headphones Pro`, `Return Initiated`, `RET-1FD841A57B`) without re-running `InventoryAgent`.
+- **DynamoDB `agent-sessions` Explore items:** Shows **12 persisted items** under `SESSION#mem-demo-1` — `META` (`SESSION`), `AGENT#OrchestratorAgent` (`AGENT`), and **10 ordered `MSG#OrchestratorAgent#*` (`MESSAGE`) rows** spanning both process runs (`17:56:35`–`17:57:10` and `17:59:31`–`17:59:35`), each with a 7-day `ttl`.
+
+| Memory Layer | Storage | What It Keeps | Role in NovaMart |
+|---|---|---|---|
+| **DynamoDB `agent-sessions`** (Strands `SessionRepository`) | DynamoDB (`pk`/`sk` + TTL) | Exact, ordered turn-by-turn messages & agent state | Instant within-session recall across process restarts |
+| **AgentCore Memory** (`SESSION_SUMMARY`) | Managed Bedrock AgentCore | Semantic conversation summaries (7-day expiry) | Cloud-managed cross-session long-term context |
+
+![Session 1 starts with Session ID mem-demo-1](./12.1-chat-session1-start.jpg)
+
+![Session 1 attaches DynamoDB session memory and routes to InventoryAgent](./12.2-chat-session1-memory-attached-and-inventory.jpg)
+
+![Session 1 hands off from InventoryAgent to CommunicationAgent](./12.3-chat-session1-communication-handoff.jpg)
+
+![Session 1 Workflow State summary](./12.4-chat-session1-workflow-state.jpg)
+
+![Session 1 final order-status response](./12.5-chat-session1-response.jpg)
+
+![Session 1 exits with quit and Session 2 restarts with the same Session ID mem-demo-1](./12.6-chat-session1-quit-and-session2-resume.jpg)
+
+![Session 2 resumes DynamoDB session memory and asks which order was discussed earlier](./12.7-chat-session2-recall-query.jpg)
+
+![Session 2 returns ORD-27176 details in 5.6s without re-calling InventoryAgent](./12.8-chat-session2-recall-response-1.jpg)
+
+![Session 2 completes recall response and publishes X-Ray trace](./12.9-chat-session2-recall-response-2-and-trace.jpg)
+
+![DynamoDB Console Explore items showing 12 persisted items for SESSION#mem-demo-1](./13-agent-sessions-explore-items.jpg)
