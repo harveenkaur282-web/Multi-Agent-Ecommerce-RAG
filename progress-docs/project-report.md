@@ -1730,6 +1730,12 @@ These map screenshots were captured after the redeployment and three CLI smoke i
 
 ![CloudWatch trace-map node list with average latency and displayed fault rates](./images/xray-trace-map-node-summary-redeploy.png)
 
+#### Service map captured after the built-in test run
+
+This separate X-Ray service-map capture was provided after the built-in test command. It shows the client connected to NovaMart-Orchestrator and the remote worker and Knowledge Base nodes. The aggregate map confirms the visible topology; individual request outcomes should still be checked in trace details.
+
+![X-Ray service map captured after the built-in test run](../screenshots/15-xray-service-map-after-built-in-test.png)
+
 **Mitigation deployed; trace verification pending:** I updated `_require_state` to retry the WorkflowState read up to 10 times, sleeping 0.3 seconds between reads, before raising the existing missing-state error. This gives `initialize_session` time to finish if the model starts a routing tool at nearly the same time. It does not force tool-call order or confirm the suspected race, and it will still raise if initialization fails or the record is not visible within the wait window. The runtime has since been redeployed and the representative CLI requests succeeded. I still need to inspect fresh, request-specific traces for the fast fault/retry pattern; if a fault remains, I will inspect its exception details and associated logs before attributing it to a different cause.
 
 ## 16. Testing Strategy

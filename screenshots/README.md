@@ -123,3 +123,7 @@ The service map was captured after redeployment and three CLI invocations and sh
 ![X-Ray service map](./13-xray-service-map.png)
 
 ![X-Ray node latency and fault metrics](./14-xray-node-metrics.png)
+
+This separate service-map capture was taken after running the built-in test command and shows the client connected through the Orchestrator to the worker agents and Knowledge Base nodes.
+
+![X-Ray service map captured after the built-in test run](./15-xray-service-map-after-built-in-test.png)

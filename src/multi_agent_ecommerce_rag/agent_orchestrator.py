@@ -480,7 +480,17 @@ def build_policy_agent() -> Agent:
 
     @tool
     def retrieve_returns_policy(query: str) -> str:
-        """Retrieve relevant passages from the Returns Policy knowledge base."""
+        """Retrieve Returns policy passages relevant to a customer question.
+
+        Args:
+            query: Natural-language question to search in the Returns
+                Knowledge Base.
+
+        Returns:
+            Formatted policy passages and source references, or a message
+            explaining that the Knowledge Base is unavailable or retrieval
+            failed.
+        """
         if not config.RETURNS_KB_ID:
             return "Returns Knowledge Base is not configured."
 
@@ -516,7 +526,17 @@ def build_policy_agent() -> Agent:
 
     @tool
     def retrieve_shipping_policy(query: str) -> str:
-        """Retrieve relevant passages from the Shipping Policy knowledge base."""
+        """Retrieve Shipping policy passages relevant to a customer question.
+
+        Args:
+            query: Natural-language question to search in the Shipping
+                Knowledge Base.
+
+        Returns:
+            Formatted policy passages and source references, or a message
+            explaining that the Knowledge Base is unavailable or retrieval
+            failed.
+        """
         if not config.SHIPPING_KB_ID:
             return "Shipping Knowledge Base is not configured."
 
@@ -551,7 +571,17 @@ def build_policy_agent() -> Agent:
 
     @tool
     def retrieve_warranty_policy(query: str) -> str:
-        """Retrieve relevant passages from the Warranty Policy knowledge base."""
+        """Retrieve Warranty policy passages relevant to a customer question.
+
+        Args:
+            query: Natural-language question to search in the Warranty
+                Knowledge Base.
+
+        Returns:
+            Formatted policy passages and source references, or a message
+            explaining that the Knowledge Base is unavailable or retrieval
+            failed.
+        """
         if not config.WARRANTY_KB_ID:
             return "Warranty Knowledge Base is not configured."
 
@@ -947,6 +977,10 @@ def build_orchestrator_agent(
             session_id: Current initialized session ID.
             customer_id: Customer ID associated with the session.
             request: Customer's policy question.
+
+        Returns:
+            PolicyAgent's retrieved policy findings, also stored in
+            WorkflowState.
         """
         return _run_and_store(
             session_id, "policy_agent", policy_agent,
@@ -965,6 +999,10 @@ def build_orchestrator_agent(
             session_id: Current initialized session ID.
             customer_id: Customer ID associated with the session.
             request: Customer's return request, including the order ID.
+
+        Returns:
+            RefundAgent's assessment, also stored in WorkflowState, or a
+            notice that inventory findings are missing.
         """
         state = _require_state(session_id, customer_id)
         inventory_findings = state.get("inventory_agent")
@@ -994,6 +1032,10 @@ def build_orchestrator_agent(
             session_id: Current initialized session ID.
             customer_id: Customer ID associated with the session.
             original_request: Customer's original request, unchanged.
+
+        Returns:
+            The final customer-facing response from CommunicationAgent,
+            also stored in WorkflowState.
         """
         state = _require_state(session_id, customer_id)
         prompt = (
