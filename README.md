@@ -1,18 +1,18 @@
 # Multi-Agent E-commerce RAG
 
-NovaMart is an AWS-backed customer-support system built with the Strands Agents SDK and Amazon Bedrock AgentCore. A central Orchestrator (Claude Haiku 4.5) routes incoming requests to four specialist worker agents (Claude Sonnet 4.5), shares structured session state in DynamoDB, and retrieves policy answers in parallel from three Bedrock Knowledge Bases.
+NovaMart is a customer-support system built on AWS with the Strands Agents SDK and Amazon Bedrock AgentCore. An Orchestrator (Claude Haiku 4.5) routes incoming requests to four specialist agents (Claude Sonnet 4.5), keeps shared workflow state in DynamoDB, and searches three Bedrock Knowledge Bases in parallel for policy questions.
 
-![NovaMart Multi-Agent E-commerce RAG — Live Demo Showcase](./screenshots/novamart-demo-showcase.gif)
+![NovaMart Multi-Agent E-commerce RAG Demo](./screenshots/novamart-demo-showcase.gif)
 
-### Key Highlights
+### Quick Links
 
-- **All-task automated validation (120/120):** [02-tasks-passed-120-of-120.png](./screenshots/02-tasks-passed-120-of-120.png)
-- **Three Bedrock Knowledge Bases (`Available`):** [03-knowledge-bases-available.png](./screenshots/03-knowledge-bases-available.png)
+- **Validation results (120/120):** [02-tasks-passed-120-of-120.png](./screenshots/02-tasks-passed-120-of-120.png)
+- **Bedrock Knowledge Bases (`Available`):** [03-knowledge-bases-available.png](./screenshots/03-knowledge-bases-available.png)
 - **AgentCore Runtime (`READY`) & Memory (`ACTIVE`):** [04-runtime-deployment-complete.png](./screenshots/04-runtime-deployment-complete.png) | [05-runtime-memory-active.png](./screenshots/05-runtime-memory-active.png)
 - **Bedrock Guardrail (`Ready`, v1):** [06-guardrail-ready.png](./screenshots/06-guardrail-ready.png)
-- **AWS X-Ray Service Map (end-to-end distributed trace):** [15-xray-service-map-after-built-in-test.png](./screenshots/15-xray-service-map-after-built-in-test.png)
-- **Extended Features (Adversarial Guardrails, DynamoDB Session Memory, CloudWatch Dashboard, Streamlit UI):** [screenshots/standout-suggestions-implemented/README.md](./screenshots/standout-suggestions-implemented/README.md)
-- **Complete Implementation Report & Architecture Guide:** [progress-docs/project-report.md](./progress-docs/project-report.md)
+- **X-Ray Service Map:** [15-xray-service-map-after-built-in-test.png](./screenshots/15-xray-service-map-after-built-in-test.png)
+- **Additional features (governance pipeline, DynamoDB session memory, CloudWatch dashboard, Streamlit UI):** [screenshots/standout-suggestions-implemented/README.md](./screenshots/standout-suggestions-implemented/README.md)
+- **Project report:** [progress-docs/project-report.md](./progress-docs/project-report.md)
 
 ## Implementation
 
@@ -63,25 +63,25 @@ client connected to the Orchestrator, worker agents, and Knowledge Base nodes.
 
 ![X-Ray service map captured after the built-in test run](./screenshots/15-xray-service-map-after-built-in-test.png)
 
-## Key Observed Metrics & Standout Highlights
+## Observed Metrics
 
-All figures below come from captured test runs, CloudWatch dashboards, and AWS Console evidence in [screenshots/standout-suggestions-implemented/](./screenshots/standout-suggestions-implemented/README.md) and the [project report](./progress-docs/project-report.md).
+These numbers come from the test runs, CloudWatch dashboard, and AWS Console captures in [screenshots/standout-suggestions-implemented/](./screenshots/standout-suggestions-implemented/README.md) and [progress-docs/project-report.md](./progress-docs/project-report.md).
 
-| Area | Observed Metric | What It Demonstrates |
+| Area | Observed Result | Notes |
 |---|---|---|
-| **Automated validation** | **120 / 120 (100%)** across Tasks 2–6 (**40 / 40** on Task 2) | Verified agent graph, Bedrock Guardrail v1, AgentCore Runtime (`READY`), AgentCore Memory (`ACTIVE`, 7-day retention), 3 S3-Vectors KBs, and X-Ray/CloudWatch config |
-| **Multi-agent RAG** | **5 agents** (Haiku 4.5 router + 4 Sonnet 4.5 workers) + **3 parallel KB retrievers** (`11.8s` fan-out across 1024-dim cosine S3 Vectors) | Tiered model routing (`temp=0.0` for deterministic routing) and concurrent `ThreadPoolExecutor` retrieval |
-| **Per-agent latency (CloudWatch)** | `CommunicationAgent` **~7.5s**, `RefundAgent` **~8.8s**, `InventoryAgent` **~10.5s**, `PolicyAgent` **~17s** | Custom `NovaMart/Agents` metrics highlight the latency profile of 3-KB RAG synthesis vs. direct DynamoDB lookups |
-| **Persistent DynamoDB session recall** | **36.9s → 5.6s** (**~6.6× faster**) on resumed session `mem-demo-1`; **12 items** (`META`, `AGENT`, 10 ordered `MSG` rows, **7-day TTL**) | Strands `DynamoDbSessionStorage(SessionRepository)` preserves exact turn-by-turn history across full process restarts, complementing AgentCore Memory (`SESSION_SUMMARY`) |
-| **Adversarial guardrail & governance** | **16-case** suite (**12/16 passed**, **4** edge-case findings, **0.84s** avg scan); **6-request** layered pipeline (**1.72s** avg, **3/3** adversarial blocks, **1** PII email anonymization, `KillSwitch` tripped after **3 violations in 60s**, **6/6** audit log entries); **3/3** live runtime adversarial blocks with X-Ray traces | Layered defense (`RateLimiter` → `KillSwitch` → Input/Output Guardrails → `MetricsDashboard` + `AuditLog`) with transparent safety-boundary reporting |
+| **Test suite** | **120 / 120** across Tasks 2-6 (**40 / 40** on Task 2) | Covers agent setup, Guardrail v1, AgentCore Runtime (`READY`), Memory (`ACTIVE`, 7-day expiry), 3 KBs, and X-Ray/CloudWatch config |
+| **Multi-agent RAG** | **5 agents** (Haiku 4.5 router, 4 Sonnet 4.5 workers) + **3 parallel KB retrievers** (`11.8s` fan-out on 1024-dim cosine S3 Vectors) | Routing runs at `temperature=0.0`; policy retrieval runs in parallel with `ThreadPoolExecutor` |
+| **Per-agent latency (CloudWatch)** | `CommunicationAgent` **~7.5s**, `RefundAgent` **~8.8s**, `InventoryAgent` **~10.5s**, `PolicyAgent` **~17s** | Tracked via custom `NovaMart/Agents` metrics; `PolicyAgent` takes longest because of 3-KB retrieval plus synthesis |
+| **DynamoDB session recall** | **36.9s -> 5.6s** on resumed session `mem-demo-1`; **12 items** (`META`, `AGENT`, 10 ordered `MSG` rows, **7-day TTL**) | `DynamoDbSessionStorage` keeps turn-by-turn history across restarts, alongside AgentCore Memory (`SESSION_SUMMARY`) |
+| **Guardrails & governance** | **16-case** suite (**12/16 passed**, **4** edge-case findings, **0.84s** avg); **6-request** pipeline (**1.72s** avg, **3/3** adversarial blocks, **1** email anonymization, `KillSwitch` tripped after **3 violations in 60s**, **6** audit log entries); **3/3** live runtime blocks | Covers `RateLimiter`, `KillSwitch`, input/output `apply_guardrail`, `MetricsDashboard`, and `AuditLog` |
 
-![Completed NovaMart-MultiAgent-Observability CloudWatch dashboard](./screenshots/standout-suggestions-implemented/15-cloudwatch-dashboard-complete.png)
+![NovaMart-MultiAgent-Observability CloudWatch dashboard](./screenshots/standout-suggestions-implemented/15-cloudwatch-dashboard-complete.png)
 
-### Interactive Web UI (`app.py`)
+### Web UI (`app.py`)
 
-A local Streamlit frontend ([app.py](./app.py)) connects directly to the deployed AgentCore Runtime (`invoke_agent()`), showing live responses, per-request latency, and AWS X-Ray trace IDs (`uv run --with streamlit streamlit run app.py`).
+I also added a local Streamlit frontend ([app.py](./app.py)) that calls the deployed AgentCore Runtime (`invoke_agent()`) and displays each response with its latency and X-Ray trace ID (`uv run --with streamlit streamlit run app.py`).
 
-![NovaMart Streamlit customer support UI showing live order status response and X-Ray trace ID](./screenshots/standout-suggestions-implemented/16.2-streamlit-order-status.jpg)
+![NovaMart Streamlit customer support UI](./screenshots/standout-suggestions-implemented/16.2-streamlit-order-status.jpg)
 
 ## Agent Architecture
 
@@ -167,13 +167,13 @@ uv run --project . python -m multi_agent_ecommerce_rag.governance
 uv run --project . python -m multi_agent_ecommerce_rag.governance pipeline
 ```
 
-### Key Takeaways
+### Summary
 
-- **Layered defense** — guardrails + kill switch + rate limiting + monitoring + audit log
-- **4 policy types** — content, PII, topic, word (mapped directly to the Bedrock Guardrails API)
-- **PII block vs anonymize** — credit cards and SSNs blocked; email and phone anonymized
-- **Kill switch with cooldown** — automatic shutdown on violation spikes with cooldown to avoid flapping
-- **Audit log** — every decision recorded for compliance reporting
+- Layered controls: guardrails, kill switch, rate limiting, metrics, and an audit log.
+- All 4 Bedrock Guardrail policy types: content, PII, topic, and word filtering.
+- Split PII handling: credit cards and SSNs are blocked; email addresses and phone numbers are anonymized.
+- Cooldown on the kill switch so it does not flap back and forth during a violation spike.
+- Every pipeline decision is written to the audit log without storing raw PII.
 
 ## Infrastructure
 

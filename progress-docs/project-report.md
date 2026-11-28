@@ -1386,27 +1386,23 @@ Single quotes are needed because PowerShell would expand `$29` inside double quo
 
 The runtime returned a full customer-facing answer rather than either blocked message: 5 × \$29.99 = \$149.95, less 10% (\$14.995), for a final total of **\$134.96**, rounded only at the end. The request was traced to X-Ray (`1-6b0ae941-5e56a54beca6b0563fe08727`). The guardrail did not intervene on the arithmetic input or the generated output, which confirms the STANDARD-tier "pricing negotiations" definition avoids the false positive seen on the Classic tier. Together with the blocked negotiation, competitor and legal-threat cases above, this covers the final-testing checks in the Task 3 brief. The answer also follows the Orchestrator's arithmetic rule: a direct calculation from CommunicationAgent, with no inventory, policy or refund findings.
 
-#### Adversarial Guardrail Validation & Layered Governance Pipeline (Standout Stretch)
+#### Adversarial Guardrail Validation & Layered Governance Pipeline
 
-To demonstrate real-world safety validation beyond the baseline checks, the standalone [governance module](../src/multi_agent_ecommerce_rag/governance.py) implements a layered defense pipeline around Amazon Bedrock Guardrails (`bedrock-runtime.apply_guardrail()`):
+Beyond the basic smoke checks, I extended [governance.py](../src/multi_agent_ecommerce_rag/governance.py) with a layered pipeline around Amazon Bedrock Guardrails (`bedrock-runtime.apply_guardrail()`):
 
 ```text
 Customer Request
   -> RateLimiter (token bucket: 1 token per request)
-  -> KillSwitch check (auto-trips on violation spike; cooldown prevents flapping)
+  -> KillSwitch check (trips on violation spike; cooldown prevents flapping)
   -> Input Guardrail (Content, PII, Topic, Word)
   -> Agent execution
   -> Output Guardrail (Content, PII, Topic, Word)
   -> MetricsDashboard + AuditLog (+ KillSwitch on violations)
 ```
 
-> [!IMPORTANT]
-> **Concept — Separation of Concerns & Fail-Closed Safety:** `apply_guardrail(text, direction)` is intentionally a pure text scanner (`ALLOWED`, `BLOCKED`, or `ANONYMIZED`). Rate limiting, kill-switch tracking, metrics, and compliance audit logging live at the **pipeline layer** (`run_governed_request()`), so one customer request consumes **one** rate-limit token and records **one** metric entry instead of double-counting input and output scans. Any Bedrock client error or unexpected guardrail action fails closed (propagates or blocks) rather than approving unsafe text.
+**Design notes on separation of concerns and fail-closed safety:** `apply_guardrail(text, direction)` only scans text and returns `ALLOWED`, `BLOCKED`, or `ANONYMIZED`. Rate limiting, kill-switch tracking, metrics, and audit logging sit at the pipeline level (`run_governed_request()`). That way, one customer request consumes one rate-limit token and records one metric entry instead of double-counting the input and output scans. If Bedrock returns an error or an unexpected action, the wrapper fails closed rather than letting the request through.
 
-> [!NOTE]
-> **Concept — Token Bucket (`RateLimiter`) vs. Sliding-Window Circuit Breaker (`KillSwitch`):**
-> - **Token bucket** smooths traffic bursts: tokens refill continuously at `rate_per_sec` up to `burst`, protecting downstream LLMs from request floods.
-> - **Sliding-window kill switch with cooldown** monitors safety violations (`max_violations` inside `window_seconds`). Once tripped, it stays open for `cooldown_seconds` to prevent flapping, emits `GuardrailViolations` / `KillSwitchTriggered` metrics to CloudWatch (`NovaMart/Governance`) without ever breaking the request path if telemetry fails, and resets cleanly after cooldown.
+**Token bucket vs. sliding-window kill switch:** `RateLimiter` refills tokens at `rate_per_sec` up to `burst` to smooth traffic spikes. `KillSwitch` tracks blocked requests (`max_violations` inside `window_seconds`). Once tripped, it stays open for `cooldown_seconds` so it does not flap, emits `GuardrailViolations` and `KillSwitchTriggered` to CloudWatch (`NovaMart/Governance`) inside a `try/except` so telemetry issues never break requests, and resets once the cooldown passes.
 
 Key implementation snippets from [governance.py](../src/multi_agent_ecommerce_rag/governance.py):
 
@@ -1506,12 +1502,11 @@ Three adversarial categories (competitor mention, legal threat, and prompt-injec
 
 ![Deployed runtime blocking prompt injection price override](./images/runtime-blocked-prompt-injection.png)
 
-#### Persistent Conversation Memory — DynamoDB `agent-sessions` Table (Standout Stretch, Step 1)
+#### Persistent Conversation Memory: DynamoDB `agent-sessions` Table
 
-To support turn-by-turn conversation recall across chat restarts alongside AgentCore Memory (`SESSION_SUMMARY`), the `agent-sessions` DynamoDB table was created via the AWS CLI in `us-east-1` with a composite single-table key schema (`pk` HASH, `sk` RANGE) and `PAY_PER_REQUEST` billing (`arn:aws:dynamodb:us-east-1:052761524137:table/agent-sessions`), following the single-table DynamoDB durable agent storage pattern described in the [AWS Database Blog (`strands-dynamodb-storage`)](https://aws.amazon.com/blogs/database/introducing-strands-dynamodb-storage-durable-agent-storage-for-the-strands-agents-sdk/). `aws dynamodb wait table-exists` completed cleanly, and the DynamoDB Console lists `agent-sessions` as `Active` alongside `udacity-agentcore-customers`, `udacity-agentcore-orders`, and `udacity-agentcore-workflow-state`.
+To keep turn-by-turn conversation history across chat restarts alongside AgentCore Memory (`SESSION_SUMMARY`), I created the `agent-sessions` DynamoDB table via the AWS CLI in `us-east-1` with a composite key (`pk` HASH, `sk` RANGE) and `PAY_PER_REQUEST` billing (`arn:aws:dynamodb:us-east-1:052761524137:table/agent-sessions`), following the single-table pattern from the [AWS Database Blog (`strands-dynamodb-storage`)](https://aws.amazon.com/blogs/database/introducing-strands-dynamodb-storage-durable-agent-storage-for-the-strands-agents-sdk/). `aws dynamodb wait table-exists` completed cleanly, and the DynamoDB Console lists `agent-sessions` as `Active` alongside `udacity-agentcore-customers`, `udacity-agentcore-orders`, and `udacity-agentcore-workflow-state`.
 
-> [!NOTE]
-> **Concept — Single-Table Design & Zero-Padded Sort Keys:** Storing sessions (`sk = META`), agent state (`sk = AGENT#<agent_id>`), and ordered messages (`sk = MSG#<agent_id>#<00000001>`) under one partition key (`pk = SESSION#<session_id>`) lets a single DynamoDB `Query` with `begins_with("MSG#OrchestratorAgent#")` fetch a conversation's entire transcript in exact chronological order (lexicographical sort matches numeric order because message IDs are zero-padded to 8 digits). Serializing the Strands dataclass dict into a JSON `payload` attribute avoids DynamoDB `float`/`Decimal` conversion issues, while `ttl` expires old sessions automatically after 7 days.
+**Why a single-table layout with zero-padded sort keys:** Storing sessions (`sk = META`), agent state (`sk = AGENT#<agent_id>`), and messages (`sk = MSG#<agent_id>#<00000001>`) under one partition key (`pk = SESSION#<session_id>`) lets one DynamoDB `Query` with `begins_with("MSG#OrchestratorAgent#")` pull the full transcript in chronological order. Padding message IDs to 8 digits keeps lexicographical order aligned with numeric order. Saving the Strands dataclass dict as a JSON `payload` string avoids DynamoDB `float`/`Decimal` conversion issues, and `ttl` cleans up old sessions after 7 days.
 
 ![AWS CLI create-table command for agent-sessions](./images/agent-sessions-create-cli-1.png)
 
@@ -1527,12 +1522,11 @@ TTL was then enabled on the `ttl` attribute via `aws dynamodb update-time-to-liv
 
 ![DynamoDB Console showing Time to Live On for attribute ttl](./images/agent-sessions-ttl-console.png)
 
-#### Persistent Conversation Memory — Strands `DynamoDbSessionStorage` Integration & Cross-Restart Recall (Steps 2–4)
+#### Persistent Conversation Memory: `DynamoDbSessionStorage` Integration & Recall Test
 
-`DynamoDbSessionStorage(SessionRepository)` and `build_dynamodb_session_manager()` were implemented in [session_storage.py](../src/multi_agent_ecommerce_rag/session_storage.py) (195 lines) and wired optionally into `build_orchestrator_agent()`, `build_agent_graph()`, and `run_chat()`. Task 2 structural checks continued to pass **40/40 (100%)**.
+`DynamoDbSessionStorage(SessionRepository)` and `build_dynamodb_session_manager()` are implemented in [session_storage.py](../src/multi_agent_ecommerce_rag/session_storage.py) (195 lines) and wired optionally into `build_orchestrator_agent()`, `build_agent_graph()`, and `run_chat()`. Task 2 checks still pass **40/40**.
 
-> [!TIP]
-> **Concept — Deterministic `agent_id` for Session Rehydration:** Strands' `RepositorySessionManager` keys agent state and messages by `(session_id, agent_id)`. Passing an explicit `agent_id="OrchestratorAgent"` to `Agent(...)` ensures that when a fresh process restarts with the same `session_id`, Strands queries the exact same `AGENT#OrchestratorAgent` and `MSG#OrchestratorAgent#*` items and reloads the prior conversation turns automatically.
+One small detail that matters for session rehydration: Strands' `RepositorySessionManager` keys agent state and messages by `(session_id, agent_id)`. Setting `agent_id="OrchestratorAgent"` explicitly on `Agent(...)` guarantees that a fresh process resuming the same `session_id` reads back the exact same `AGENT#OrchestratorAgent` and `MSG#OrchestratorAgent#*` rows.
 
 Key implementation snippets from [session_storage.py](../src/multi_agent_ecommerce_rag/session_storage.py) and [agent_orchestrator.py](../src/multi_agent_ecommerce_rag/agent_orchestrator.py):
 
@@ -1629,12 +1623,11 @@ Adding the `agent-sessions` table and plugging `DynamoDbSessionStorage` into Str
 
 ![DynamoDB Console Explore items showing 12 persisted items for SESSION#mem-demo-1](./images/agent-sessions-explore-items.jpg)
 
-#### CloudWatch Observability Dashboard — Custom Agent & Guardrail Metrics (Standout Stretch)
+#### CloudWatch Observability Dashboard: Custom Agent & Guardrail Metrics
 
-To demonstrate production-grade observability alongside X-Ray distributed tracing, custom CloudWatch metrics were added in [agent_orchestrator.py](../src/multi_agent_ecommerce_rag/agent_orchestrator.py) and [governance.py](../src/multi_agent_ecommerce_rag/governance.py), and a custom dashboard (`NovaMart-MultiAgent-Observability`) was created in the CloudWatch Console (`us-east-1`).
+Alongside X-Ray tracing, I added custom CloudWatch metrics in [agent_orchestrator.py](../src/multi_agent_ecommerce_rag/agent_orchestrator.py) and [governance.py](../src/multi_agent_ecommerce_rag/governance.py), and built the `NovaMart-MultiAgent-Observability` dashboard in the CloudWatch Console (`us-east-1`).
 
-> [!IMPORTANT]
-> **Concept — Custom CloudWatch Metrics vs. Logs Insights:** Production dashboards and automated alarms rely on **CloudWatch Metrics** rather than on-demand Logs Insights queries. Namespaces (`NovaMart/Agents`, `NovaMart/Governance`) and dimensions (`AgentType`, `Action`) enable low-latency `Sum`, `Average`, and percentile aggregations and can directly drive CloudWatch Alarms. Every `put_metric_data` call is wrapped in a best-effort `try/except` so telemetry failures never interrupt customer requests.
+Using custom CloudWatch Metrics (rather than Logs Insights queries) keeps dashboard reads fast and makes it straightforward to attach CloudWatch Alarms later. Grouping metrics under `NovaMart/Agents` (dimensioned by `AgentType`) and `NovaMart/Governance` (dimensioned by `Action`) gives `Sum` and `Average` views per agent and per guardrail outcome. Every `put_metric_data` call is wrapped in `try/except` so a telemetry hiccup never interrupts a customer request.
 
 ```python
 # agent_orchestrator.py — per-worker invocation & latency metrics
@@ -1659,14 +1652,13 @@ _kill_switch._cloudwatch.put_metric_data(
 
 ![Adding CloudWatch Metrics widgets to NovaMart-MultiAgent-Observability](./images/cloudwatch-dashboard-add-widget.png)
 
-> [!TIP]
-> **Operational Note — CloudWatch Bar Widget `Time range value`:** CloudWatch Bar widgets default to `Latest value`, which only displays the single most recent period bucket and appears empty once burst traffic stops. Switching each Bar widget's **Options → Value** to **`Time range value`** aggregates across the entire selected dashboard window (`1h`), keeping latency and guardrail trigger totals visible for post-run analysis.
+One CloudWatch quirk I ran into while building the bar charts: CloudWatch Bar widgets default to `Latest value`, which only looks at the single most recent period bucket and shows `0` or `No data available` once a test burst finishes. Switching each Bar widget's **Options -> Value** to **Time range value** aggregates across the full selected window (`1h`), keeping latency and guardrail totals visible after the run.
 
 ##### Widget configuration & completed dashboard (`NovaMart-MultiAgent-Observability`)
 
 - **Agent Invocation Count Over Time** (`Line`, `Sum`): tracks `AgentInvocations` across `CommunicationAgent`, `InventoryAgent`, `PolicyAgent`, and `RefundAgent`.
-- **Average Response Latency per Agent Type (s)** (`Bar`, `Average`, `Time range value`): clearly highlights the architectural cost profile — `PolicyAgent` (~17s, running 3 parallel Bedrock Knowledge Base retrievers + synthesis) takes longest, followed by `InventoryAgent` (~10.5s), `RefundAgent` (~8.8s), and `CommunicationAgent` (~7.5s).
-- **Guardrail Trigger Frequency** (`Bar`, `Sum`, `Time range value`): plots `ALLOWED` (1), `ANONYMIZED` (1), `BLOCKED` (3), `GuardrailViolations` (3), and `KillSwitchTriggered` (1) from the live layered governance pipeline run.
+- **Average Response Latency per Agent Type (s)** (`Bar`, `Average`, `Time range value`): `PolicyAgent` (~17s, running 3 parallel KB retrievers plus synthesis) takes longest, followed by `InventoryAgent` (~10.5s), `RefundAgent` (~8.8s), and `CommunicationAgent` (~7.5s).
+- **Guardrail Trigger Frequency** (`Bar`, `Sum`, `Time range value`): plots `ALLOWED` (1), `ANONYMIZED` (1), `BLOCKED` (3), `GuardrailViolations` (3), and `KillSwitchTriggered` (1) from the layered governance pipeline run.
 
 ![Widget 2 configuration: Average Response Latency per Agent Type](./images/cloudwatch-widget2-latency-edit.png)
 
@@ -1676,9 +1668,9 @@ _kill_switch._cloudwatch.put_metric_data(
 
 ![Completed NovaMart-MultiAgent-Observability CloudWatch dashboard](./images/cloudwatch-dashboard-complete.png)
 
-#### Streamlit Web Chat UI (`app.py`) & Multi-Turn Latency / State Observations (Standout Stretch)
+#### Streamlit Web Chat UI (`app.py`) & Live Testing Notes
 
-To provide a user-facing interface on top of the deployed AgentCore Runtime, a local Streamlit web app ([app.py](../app.py)) was built around `invoke_agent()`. It provides customer selection, session ID controls, one-click demo prompts, per-request latency readouts, and AWS X-Ray trace IDs (`uv run --with streamlit streamlit run app.py`).
+To put a browser interface in front of the deployed AgentCore Runtime, I built a local Streamlit app ([app.py](../app.py)) around `invoke_agent()`. It lets you pick a test customer, reuse or reset a session ID, trigger quick demo prompts, and inspect the latency and X-Ray trace ID for each reply (`uv run --with streamlit streamlit run app.py`).
 
 ![Streamlit UI routing an order-status request](./images/streamlit-routing.jpg)
 
@@ -1690,10 +1682,9 @@ To provide a user-facing interface on top of the deployed AgentCore Runtime, a l
 
 ![Streamlit UI displaying guardrail-allowed discount calculation of $134.96 (15.3s)](./images/streamlit-discount-calculation.jpg)
 
-> [!WARNING]
-> **Real-World Engineering Findings from Live UI Testing:**
-> 1. **End-to-end latency (`15.3s–28.5s`):** Synchronous multi-hop LLM orchestration (`Orchestrator → Worker → CommunicationAgent`) takes 15–29 seconds per turn. In a production customer UI, streaming tokens from `CommunicationAgent` (or returning progressive status updates) would make perceived latency much lower.
-> 2. **Multi-turn `WorkflowState` reuse bug caught on Guardrail block (`4.4s`):** When the Guardrail blocked the competitor prompt (`Is Amazon cheaper than NovaMart for this laptop?`) on the *same* reused `session_id` (`edb07eb1`), `CommunicationAgent` did not run — but `run_serve()` read `state.get('communication_agent')` from `WorkflowState` and returned the **previous turn's `$134.96` answer** instead of the blocked message. Production fix: only read `WorkflowState['communication_agent']` if `WorkflowState.version` incremented during the current turn (or scope `WorkflowState` per request ID while keeping `agent-sessions` per conversation ID).
+**Two practical issues observed while testing the UI:**
+1. **End-to-end latency (`15.3s-28.5s`):** Waiting for the full synchronous multi-agent loop (`Orchestrator -> Worker -> CommunicationAgent`) feels slow in a browser. In production, streaming tokens from `CommunicationAgent` or showing live step progress would make the wait much more tolerable.
+2. **Stale `WorkflowState` on a Guardrail block (`4.4s`):** When the Guardrail blocked the competitor prompt (`Is Amazon cheaper than NovaMart for this laptop?`) on the same reused `session_id` (`edb07eb1`), `CommunicationAgent` did not run, so `run_serve()` fell back to `state.get('communication_agent')` and returned the previous turn's `$134.96` reply instead of the blocked message. Fixing this cleanly means checking whether `WorkflowState.version` actually incremented during the current turn (or keying `WorkflowState` per request ID while keeping `agent-sessions` per conversation ID).
 
 #### Runtime deployment implementation and result
 
