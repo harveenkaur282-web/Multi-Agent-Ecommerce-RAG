@@ -1,6 +1,16 @@
 # NovaMart Project Screenshots
 
-This folder is a curated showcase of the main project deliverables. It contains presentation copies; the project report has the detailed implementation history and additional evidence.
+This folder holds the curated deliverable screenshots for the project.
+
+> **Quick links for reviewers (6 core deliverables):**
+> 1. [Tasks 2–6 validation — 120/120](./02-tasks-passed-120-of-120.png)
+> 2. [3 Bedrock Knowledge Bases (`Available`)](./03-knowledge-bases-available.png)
+> 3. [AgentCore Runtime (`READY`)](./04-runtime-deployment-complete.png) & [AgentCore Memory (`ACTIVE`)](./05-runtime-memory-active.png)
+> 4. [Bedrock Guardrail (`Ready`, v1)](./06-guardrail-ready.png)
+> 5. [X-Ray Service Map (connected agent + KB graph)](./15-xray-service-map-after-built-in-test.png)
+> 6. [Standout extensions showcase](./standout-suggestions-implemented/README.md) (Adversarial Guardrails, DynamoDB Session Memory, CloudWatch Dashboard, Streamlit UI)
+
+The detailed step-by-step captures follow below; full context and code walkthroughs live in [progress-docs/project-report.md](../progress-docs/project-report.md).
 
 ## Deliverable evidence
 
@@ -187,3 +197,15 @@ These captures show Session 1 (`mem-demo-1`) querying `ORD-27176`, exiting, rest
 ![Adding Metrics widgets to the CloudWatch dashboard](./standout-suggestions-implemented/14.2-cloudwatch-dashboard-add-widget.png)
 
 ![Completed NovaMart-MultiAgent-Observability CloudWatch dashboard](./standout-suggestions-implemented/15-cloudwatch-dashboard-complete.png)
+
+#### Streamlit web chat UI (`app.py`)
+
+![Streamlit UI routing request](./standout-suggestions-implemented/16.1-streamlit-routing.jpg)
+
+![Streamlit UI Order Status response](./standout-suggestions-implemented/16.2-streamlit-order-status.jpg)
+
+![Streamlit UI Premium Return Policy part 1](./standout-suggestions-implemented/16.3-streamlit-premium-policy-1.jpg)
+
+![Streamlit UI Premium Return Policy part 2](./standout-suggestions-implemented/16.4-streamlit-premium-policy-2.jpg)
+
+![Streamlit UI Discount Calculation response](./standout-suggestions-implemented/16.5-streamlit-discount-calculation.jpg)

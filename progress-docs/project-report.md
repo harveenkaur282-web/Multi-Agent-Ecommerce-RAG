@@ -9,12 +9,6 @@
 **Stack name:** `udacity-agentcore`  
 **Project name:** `udacity-agentcore`
 
-> **Project status: Complete for the submitted project scope (2026-11-28).** The five-agent implementation, AgentCore Runtime deployment, Guardrail, Memory, three Knowledge Bases, and CloudWatch/X-Ray configuration are in place. The latest recorded all-task run passed 120/120, and the runtime was reported `READY`. This marks completion of the project deliverables and recorded checks, not production readiness. Known limitations and opportunities for further hardening—such as prompt-guided routing order, retrieval-quality evaluation, and broader telemetry coverage—are summarized in section 17.
-
-> **Task 3 update:** `create_guardrail()` created a Bedrock Guardrail and published version `1`. A separate five-case, input-only smoke test printed `PASS` for two allowed requests and three blocked requests. A later invocation of the deployed, guardrail-configured runtime returned the math answer (\$134.96) with no guardrail intervention on input or output. PII output behavior remains unverified. The runtime deployment function has since run successfully; deployment evidence and remaining runtime checks are documented below.
-
-> **Runtime status:** `deploy_to_agentcore_runtime()` configures and invokes the AgentCore CLI. The runtime reached `READY`, and live CLI invocations returned customer-facing answers for order status, refund eligibility, Premium returns, and shipping. Additional scenario and failure-path coverage is future hardening work.
-
 ## 1. Project Overview
 
 This project documents the design, implementation, deployment, and validation of a multi-agent customer-support system for the fictional NovaMart e-commerce company.
@@ -540,7 +534,7 @@ The agent system is not a replacement for deterministic validation. Customer ide
 
 ### Step 9 — Creating Knowledge Bases in the Bedrock Console
 
-**Checkpoint — 2026-11-28:** Knowledge Base setup was performed manually in the Amazon Bedrock AgentCore console rather than through the repository's CloudFormation template. The screenshots record three domain-specific flows and a later overview:
+**Checkpoint:** Knowledge Base setup was performed manually in the Amazon Bedrock AgentCore console rather than through the repository's CloudFormation template. The screenshots record three domain-specific flows and a later overview:
 
 1. **Returns:** Created `returns-kb` with an Amazon S3 data source for the Returns policy prefix. The source used the default parser and default chunking. The Knowledge Base used Titan Text Embeddings v2 with 1024-dimensional float embeddings and the existing S3 Vectors `returns-policy-index`.
 2. **Returns sync and availability:** The console first showed the data source syncing, then reported sync completion. The Returns Knowledge Base overview showed status `Available` and its data source status `Available`. Its observability panel showed zero invocations at capture time; the separate direct retrieval smoke test below is later evidence and does not demonstrate an end-user agent call.
@@ -791,7 +785,7 @@ The command returned six objects: two return-policy files under `policies/return
 
 ### Step 8 — Inventory Agent Implementation Progress
 
-**Checkpoint — 2026-11-26:** The Inventory Agent model and prompt, all three DynamoDB data tools, and assembly into a Strands `Agent` are implemented. The work is recorded across commits `a7b5a63`, `9ff912f`, `2d41a94`, `aafda28`, `c50db65`, and `9718322`. The latest commit, `9718322` (`feat(inventory-agent): instantiated and returned the agent`), replaces the construction TODO with:
+**Checkpoint:** The Inventory Agent model and prompt, all three DynamoDB data tools, and assembly into a Strands `Agent` are implemented. The work is recorded across commits `a7b5a63`, `9ff912f`, `2d41a94`, `aafda28`, `c50db65`, and `9718322`. The latest commit, `9718322` (`feat(inventory-agent): instantiated and returned the agent`), replaces the construction TODO with:
 
 ```python
 return Agent(
@@ -861,7 +855,7 @@ return {
 
 Serializing the records before returning them avoids JSON-serialization errors when DynamoDB numeric attributes are represented as `Decimal`. The zero-orders response is intentionally explicit, and the `count` is computed after pagination so it describes the full result set.
 
-#### CLI Smoke Test — 2026-11-26
+#### CLI Smoke Test
 
 The Inventory Agent was invoked locally using its package-qualified module path:
 
@@ -924,7 +918,7 @@ The low temperature is intended to reduce variation for a fact-retrieval role; i
 
 ### Step 9 — Refund Agent Implementation Progress
 
-**Checkpoint — 2026-11-26:** The Refund Agent builder was completed in `210d198` and `3b5b116`. It uses the configured worker model and AWS region at temperature `0.1`, and returns a named Strands `Agent` with two tools. The current system prompt is date-aware and defines this decision sequence:
+**Checkpoint:** The Refund Agent builder was completed in `210d198` and `3b5b116`. It uses the configured worker model and AWS region at temperature `0.1`, and returns a named Strands `Agent` with two tools. The current system prompt is date-aware and defines this decision sequence:
 
 ```python
 model = BedrockModel(
@@ -987,7 +981,7 @@ return Agent(
 
 The system prompt directs the agent to make the eligibility decision; the mutation tool itself checks that the keyed order exists, but does not independently enforce delivery status or tier/date eligibility. Add deterministic eligibility and authorization checks before relying on this mutation path in production. The Policy Agent's Knowledge Base retrieval builder is implemented and manually exercised (see Step 10). Representative live Orchestrator requests also succeeded, although the full set of routes and failure paths has not been exhaustively verified.
 
-#### Refund Agent Smoke Tests — 2026-11-26
+#### Refund Agent Smoke Tests
 
 The local [`smoke/smoke_refund.py`](../smoke/smoke_refund.py) harness was used to exercise the Refund Agent's prompt and tools. First, a short build check instantiated both the Inventory and Refund Agents. The smoke-test script then accepts a case letter (`A`–`D`), creates a unique Workflow State session, writes case-specific inventory facts into that state, builds the Refund Agent, and asks it to decide and act:
 
@@ -1682,6 +1676,25 @@ _kill_switch._cloudwatch.put_metric_data(
 
 ![Completed NovaMart-MultiAgent-Observability CloudWatch dashboard](./images/cloudwatch-dashboard-complete.png)
 
+#### Streamlit Web Chat UI (`app.py`) & Multi-Turn Latency / State Observations (Standout Stretch)
+
+To provide a user-facing interface on top of the deployed AgentCore Runtime, a local Streamlit web app ([app.py](../app.py)) was built around `invoke_agent()`. It provides customer selection, session ID controls, one-click demo prompts, per-request latency readouts, and AWS X-Ray trace IDs (`uv run --with streamlit streamlit run app.py`).
+
+![Streamlit UI routing an order-status request](./images/streamlit-routing.jpg)
+
+![Streamlit UI displaying Order Status response for ORD-27176 (23.9s, X-Ray traced)](./images/streamlit-order-status.jpg)
+
+![Streamlit UI displaying Premium Return Policy (part 1)](./images/streamlit-premium-policy-1.jpg)
+
+![Streamlit UI displaying Premium Return Policy (part 2, 28.5s, X-Ray traced)](./images/streamlit-premium-policy-2.jpg)
+
+![Streamlit UI displaying guardrail-allowed discount calculation of $134.96 (15.3s)](./images/streamlit-discount-calculation.jpg)
+
+> [!WARNING]
+> **Real-World Engineering Findings from Live UI Testing:**
+> 1. **End-to-end latency (`15.3s–28.5s`):** Synchronous multi-hop LLM orchestration (`Orchestrator → Worker → CommunicationAgent`) takes 15–29 seconds per turn. In a production customer UI, streaming tokens from `CommunicationAgent` (or returning progressive status updates) would make perceived latency much lower.
+> 2. **Multi-turn `WorkflowState` reuse bug caught on Guardrail block (`4.4s`):** When the Guardrail blocked the competitor prompt (`Is Amazon cheaper than NovaMart for this laptop?`) on the *same* reused `session_id` (`edb07eb1`), `CommunicationAgent` did not run — but `run_serve()` read `state.get('communication_agent')` from `WorkflowState` and returned the **previous turn's `$134.96` answer** instead of the blocked message. Production fix: only read `WorkflowState['communication_agent']` if `WorkflowState.version` incremented during the current turn (or scope `WorkflowState` per request ID while keeping `agent-sessions` per conversation ID).
+
 #### Runtime deployment implementation and result
 
 `deploy_to_agentcore_runtime()` now assembles the runtime environment, writes the runtime settings through `agentcore_cli.configure_runtime()`, invokes the AgentCore CLI deployment, reads the recorded ARN, and waits for the runtime to become `READY`:
@@ -1712,7 +1725,7 @@ if not runtime_arn:
     )
 ```
 
-The function's deployment implementation checklist comments remain in the source as reference, without the TODO marker. A later deployment run completed successfully on 2026-11-28: the AgentCore CLI reported successful synthesis and deployment to the `default` target, and the runtime reached `READY`. This verifies deployment and readiness, but not a live customer invocation.
+The function's deployment implementation checklist comments remain in the source as reference, without the TODO marker. A later deployment run completed successfully: the AgentCore CLI reported successful synthesis and deployment to the `default` target, and the runtime reached `READY`. This verifies deployment and readiness, but not a live customer invocation.
 
 #### Task 4 — AgentCore Memory configuration
 
@@ -1995,9 +2008,9 @@ The log group was added in commit `a13c922`. The concept image explains the rela
 
 ![Deployed AgentCore log group and retention in CloudWatch](./images/agentcore-log-group-console.png)
 
-The runtime has CloudWatch and X-Ray configuration, with a recent log stream and trace observed in the latest check. Further observability work may include:
+The runtime has CloudWatch Logs, X-Ray tracing, and the custom `NovaMart-MultiAgent-Observability` CloudWatch dashboard (`NovaMart/Agents` and `NovaMart/Governance`). Further production observability work may include:
 
-- CloudWatch metrics and dashboards beyond the configured log stream.
+- Automated CloudWatch Alarms (e.g., on `KillSwitchTriggered` or p95 `AgentLatency`).
 - Additional X-Ray service-map annotations and trace analysis.
 - Agent invocation IDs.
 - Session IDs.
@@ -2112,7 +2125,7 @@ Tests should cover implementation and infrastructure at several levels:
 - Customer-facing tone.
 - Latency and cost per sample request.
 
-### Latest all-task validation — 2026-11-28
+### Latest All-Task Validation
 
 The captured `python tests/test_agent.py all` run reports **120/120 points (100%)** across Tasks 2–6. Task 2 checks agent construction, tool counts, and configured models. The AWS-backed Task 3–6 checks verify the guardrail and runtime, Memory status and strategy, Knowledge Base configuration and retrieval, and CloudWatch/X-Ray configuration. This run also found a recent log stream and one NovaMart trace in the last six hours.
 

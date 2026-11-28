@@ -113,3 +113,19 @@ Completed `NovaMart-MultiAgent-Observability` dashboard (`1h` window) displaying
 3. **Guardrail Trigger Frequency** (`NovaMart/Governance`, `Sum`): `ALLOWED` (1), `ANONYMIZED` (1), `BLOCKED` (3), `GuardrailViolations` (3), and `KillSwitchTriggered` (1).
 
 ![Completed NovaMart-MultiAgent-Observability CloudWatch dashboard](./15-cloudwatch-dashboard-complete.png)
+
+## 7. Streamlit Web Chat UI (`app.py`)
+
+Built a local Streamlit web interface ([app.py](../../app.py)) connecting directly to the deployed AgentCore Runtime (`invoke_agent()`), displaying per-request latency and AWS X-Ray trace IDs.
+
+![Streamlit UI routing an order-status request](./16.1-streamlit-routing.jpg)
+
+![Streamlit UI displaying Order Status response for ORD-27176 (23.9s, X-Ray traced)](./16.2-streamlit-order-status.jpg)
+
+![Streamlit UI displaying Premium Return Policy (part 1)](./16.3-streamlit-premium-policy-1.jpg)
+
+![Streamlit UI displaying Premium Return Policy (part 2, 28.5s, X-Ray traced)](./16.4-streamlit-premium-policy-2.jpg)
+
+![Streamlit UI displaying guardrail-allowed discount calculation of $134.96 (15.3s)](./16.5-streamlit-discount-calculation.jpg)
+
+> **Observed multi-turn edge case (interview talking point):** When the Guardrail blocked the competitor prompt in `4.4s` on the *same* reused `session_id` (`edb07eb1`), `CommunicationAgent` did not run — so `run_serve()`'s fallback `state.get('communication_agent')` returned the previous turn's `$134.96` answer instead of the blocked message. Fixing this in production requires checking whether `WorkflowState.version` incremented during the current turn before reading `communication_agent`.
