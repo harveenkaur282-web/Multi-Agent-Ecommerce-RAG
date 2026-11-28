@@ -9,15 +9,15 @@
 **Stack name:** `udacity-agentcore`  
 **Project name:** `udacity-agentcore`
 
-> **Project status: In progress — not complete.** The three DynamoDB tables, policy-documents S3 bucket, S3 Vectors bucket, three vector indexes, AgentCore IAM role, and CloudWatch log group are visible in the AWS Console. The Bedrock Knowledge Base overview lists Returns, Shipping, and Warranty as `Available`, each with one data source and zero last-sync warnings. Separate screenshots show completed source sync for Returns and Shipping; although the overview shows `-` for Warranty's last-sync date, the later AWS-backed all-task check found a completed ingestion job for all three KBs. Manual boto3 retrieval probes returned 3 Returns, 2 Shipping, and 2 Warranty results for one sample query per domain. These are smoke checks, not a relevance evaluation. Inventory, Refund, and Policy Agent builders, plus Workflow State helpers, are implemented in source. Manual CLI checks cover Inventory lookups, Refund Agent denial/approval paths, and Policy Agent queries across the knowledge bases. The Policy Agent trace reported all three retrievers responding in 11.8 seconds; captured retrieval output contains interleaved fragments and duplicated content, so answer quality and broader behavior need follow-up. The Communication Agent builder now includes a context tool that JSON-normalizes the full Workflow State. The Orchestrator now has a routing prompt, state helpers, session initialization, four routing tools, and an Agent builder; Task 2 checks reported 40/40 after correcting the test import path. The AgentCore runtime is deployed and `READY`, with Memory `ACTIVE` and CloudWatch/X-Ray settings applied. Several live CLI invocations now demonstrate order-status, refund-eligibility, and policy responses. The latest all-task run reported 120/120 points; subsequent trace searches found two InventoryAgent traces and two PolicyAgent traces. Detailed traces show brief agent `Fault` spans followed by successful retries; a session-initialization race is plausible, though not confirmed by the trace details. The bounded `_require_state` wait has since been deployed, and later CLI smoke requests for order status, refund eligibility, and shipping succeeded. The updated X-Ray maps were captured after redeployment and three CLI invocations and show zero displayed faults per minute; the aggregate view does not confirm whether individual child-span retries have stopped. Broader workflow, retrieval-quality, and telemetry-coverage checks remain outstanding.
+> **Project status: Complete for the submitted project scope (2026-11-28).** The five-agent implementation, AgentCore Runtime deployment, Guardrail, Memory, three Knowledge Bases, and CloudWatch/X-Ray configuration are in place. The latest recorded all-task run passed 120/120, and the runtime was reported `READY`. This marks completion of the project deliverables and recorded checks, not production readiness. Known limitations and opportunities for further hardening—such as prompt-guided routing order, retrieval-quality evaluation, and broader telemetry coverage—are summarized in section 17.
 
 > **Task 3 update:** `create_guardrail()` created a Bedrock Guardrail and published version `1`. A separate five-case, input-only smoke test printed `PASS` for two allowed requests and three blocked requests. A later invocation of the deployed, guardrail-configured runtime returned the math answer (\$134.96) with no guardrail intervention on input or output. PII output behavior remains unverified. The runtime deployment function has since run successfully; deployment evidence and remaining runtime checks are documented below.
 
-> **Runtime status:** `deploy_to_agentcore_runtime()` configures and invokes the AgentCore CLI. The runtime reached `READY`, and multiple live CLI invocations returned customer-facing answers for order status, refund eligibility, Premium returns, and shipping; broader invocation coverage remains outstanding.
+> **Runtime status:** `deploy_to_agentcore_runtime()` configures and invokes the AgentCore CLI. The runtime reached `READY`, and live CLI invocations returned customer-facing answers for order status, refund eligibility, Premium returns, and shipping. Additional scenario and failure-path coverage is future hardening work.
 
 ## 1. Project Overview
 
-This project demonstrates the design and progressive infrastructure implementation of a multi-agent customer-support system for a fictional NovaMart e-commerce company.
+This project documents the design, implementation, deployment, and validation of a multi-agent customer-support system for the fictional NovaMart e-commerce company.
 
 The intended system combines:
 
@@ -27,11 +27,11 @@ The intended system combines:
 - Amazon S3 for versioned policy documents.
 - Amazon S3 Vectors for policy embeddings and semantic retrieval.
 - Amazon Bedrock Knowledge Bases for retrieval-augmented generation.
-- Strands Agents for agent behavior and Amazon Bedrock AgentCore for future runtime deployment.
+- Strands Agents for agent behavior and Amazon Bedrock AgentCore for managed runtime deployment.
 
-The project is intentionally documented as an implementation record and interview guide. This report distinguishes deployed and verified resources from template-only resources, design plans, and unfinished implementation. The agent workflow and end-to-end runtime are not yet operational.
+The project is documented as an implementation record and interview guide. This report distinguishes deployed resources and verified behavior from template-only resources, design decisions, and areas with limited test coverage. The agent workflow and runtime are implemented and deployed; the report does not claim production readiness or exhaustive end-to-end verification.
 
-The report includes relevant deployment evidence and project architecture diagrams. Planned architecture is distinguished from resources verified in AWS.
+The report includes deployment evidence and architecture diagrams. Diagrams explain the intended flow; screenshots and test results document the specific resources and requests observed.
 
 ## 2. Intended Architecture
 
@@ -104,7 +104,7 @@ Role specialization keeps each agent responsible for a distinct business functio
 | `progress-docs/project-report.md` | Canonical project and interview report |
 | `progress-docs/images/` | AWS deployment evidence |
 | `diagrams/` | Architecture and workflow visualizations |
-| `src/multi_agent_ecommerce_rag/` | Python application and agent implementation in progress |
+| `src/multi_agent_ecommerce_rag/` | Packaged Python application and agent implementation |
 | `config.py` | Environment and project settings |
 | `smoke_refund.py` | Local manual Refund Agent smoke-test harness; cases and outputs are documented in section 11 |
 | `agentcore/` | AgentCore CLI project configuration and TypeScript CDK deployment scaffold |
@@ -522,7 +522,7 @@ This project has not deployed its AgentCore runtime, so it has not intentionally
 
 ## 9. RAG and Agent Workflow
 
-RAG is useful because a foundation model should answer policy questions from project-controlled documents rather than from assumptions. The planned flow is:
+RAG is useful because a foundation model should answer policy questions from project-controlled documents rather than from assumptions. The request flow is:
 
 1. Accept a customer request.
 2. Classify the intent.
@@ -532,9 +532,9 @@ RAG is useful because a foundation model should answer policy questions from pro
 6. Compose a grounded customer response.
 7. Store final state and relevant trace metadata.
 
-The Policy Agent builder now issues parallel requests to the Returns, Shipping, and Warranty knowledge bases. Parallel fan-out can reduce wait time when multiple domains may be relevant; the builder and one combined-query smoke test are documented in Step 10. Broader retrieval-quality testing remains outstanding.
+The Policy Agent issues parallel requests to the Returns, Shipping, and Warranty knowledge bases. Parallel fan-out can reduce wait time when multiple domains may be relevant; the builder and combined-query smoke test are documented in Step 10. Broader retrieval-quality testing is a future evaluation task.
 
-The Inventory, Refund, Policy, and Communication Agent builder code and Workflow State helpers are present in `agent_orchestrator.py`. The Orchestrator now has a detailed six-rule system prompt, session/customer validation and state-update helpers, an `initialize_session` tool, four routing tools, and a returned Agent. The TODO marker lines above implemented code have been removed; explanatory comments and implementation checklists remain in the source for future reference. End-to-end routing and execution-order enforcement still need integration testing.
+The Inventory, Refund, Policy, and Communication Agent builders and Workflow State helpers are implemented in `agent_orchestrator.py`. The Orchestrator has the six-rule system prompt, session/customer validation and state-update helpers, an `initialize_session` tool, four routing tools, and an Agent builder. Representative CLI scenarios and the all-task test run are documented later in this report. Exact tool-call ordering remains prompt-guided rather than mechanically enforced, which is a known reliability limitation.
 
 The agent system is not a replacement for deterministic validation. Customer identifiers, order identifiers, refund amounts, stock quantities, and policy eligibility thresholds should still use explicit validation and tests.
 
@@ -689,7 +689,7 @@ When a lazy lookup succeeds, `__getattr__` stores stable resource values in the 
 
 | Constant | How it is set | Meaning / current status |
 |---|---|---|
-| `AGENTCORE_RUNTIME_ARN` | Reads environment variable `AGENTCORE_RUNTIME_ARN`, defaulting to an empty string. | Filled after runtime deployment; currently the report's run screenshot shows it as not yet deployed. |
+| `AGENTCORE_RUNTIME_ARN` | Reads environment variable `AGENTCORE_RUNTIME_ARN`, defaulting to an empty string. | Filled after runtime deployment. The configuration screenshot in this section predates deployment; the deployed runtime is documented in sections 11 and 17. |
 | `AGENTCORE_PROJECT_NAME` | Fixed to `udacity`. | Intended to match the project `name` in `agentcore/agentcore.json`. |
 | `AGENTCORE_AGENT_NAME` | Fixed to `agentcore_runtime`. | Intended to match the runtime name in `agentcore/agentcore.json`. |
 | `AGENTCORE_RUNTIME_NAME` | Joins the project and agent names with `_`. | Produces `udacity_agentcore_runtime`; this is a derived name, not proof of a deployed runtime. |
@@ -1230,7 +1230,7 @@ The capture shows the misleading `0/0` output from the first run, followed by th
 
 **Remaining orchestration caveat:** the prompt requires `initialize_session` first and CommunicationAgent last, but those sequencing rules are not enforced by a state-machine guard in the routing code. Routing tools call `_require_state`, which now waits up to about three seconds for a missing WorkflowState record before raising; the Refund route also checks for Inventory findings. Earlier X-Ray details show a fast initial PolicyAgent/InventoryAgent fault followed by a successful retry; this is consistent with routing starting before session initialization completes, but the trace screenshots do not expose the exception or prove the calls overlapped. The bounded-wait runtime has since been redeployed and representative CLI requests succeeded, but the full sequence and absence of child-span retries still need verification.
 
-The deployed resources and console-created Knowledge Bases are not a complete application. All three KBs are `Available`, and direct `retrieve()` smoke tests returned policy text for one query per domain; the Policy Agent builder has also been manually exercised with one combined query. Broad retrieval evaluation and a live end-to-end Orchestrator workflow remain unverified. The Communication Agent now has a builder and JSON-safe context tool. The AgentCore runtime is deployed and ready, with several successful live CLI requests and recent CloudWatch/X-Ray evidence; broader workflow reliability remains unverified.
+The application components and console-created Knowledge Bases are implemented and deployed. All three KBs are `Available`; direct `retrieve()` smoke tests returned policy text for one query per domain, and the Policy Agent returned combined results for a sample query. The Communication Agent reads JSON-safe Workflow State context. The AgentCore runtime is `READY`, and representative live CLI requests and recent CloudWatch/X-Ray evidence are documented. Broad retrieval evaluation and exhaustive end-to-end route coverage remain future validation work.
 
 ### Task 3 — Bedrock Guardrail Creation and Attachment
 
@@ -1352,7 +1352,7 @@ Single quotes are needed because PowerShell would expand `$29` inside double quo
 
 The runtime returned a full customer-facing answer rather than either blocked message: 5 × \$29.99 = \$149.95, less 10% (\$14.995), for a final total of **\$134.96**, rounded only at the end. The request was traced to X-Ray (`1-6b0ae941-5e56a54beca6b0563fe08727`). The guardrail did not intervene on the arithmetic input or the generated output, which confirms the STANDARD-tier "pricing negotiations" definition avoids the false positive seen on the Classic tier. Together with the blocked negotiation, competitor and legal-threat cases above, this covers the final-testing checks in the Task 3 brief. The answer also follows the Orchestrator's arithmetic rule: a direct calculation from CommunicationAgent, with no inventory, policy or refund findings. PII block/anonymize behavior on outputs is still not separately tested.
 
-#### Runtime deployment code — implemented, not executed
+#### Runtime deployment implementation and result
 
 `deploy_to_agentcore_runtime()` now assembles the runtime environment, writes the runtime settings through `agentcore_cli.configure_runtime()`, invokes the AgentCore CLI deployment, reads the recorded ARN, and waits for the runtime to become `READY`:
 
@@ -1802,15 +1802,18 @@ The run confirms the tested configuration and basic retrieval path, not producti
 
 ![All-task run: one recent X-Ray trace and final score of 120 out of 120](./images/validation-score-120.png)
 
-## 17. Current Scope and Future Work
+## 17. Project Completion and Future Work
 
-The project is partially complete. The following status distinctions are important:
+The project deliverables are complete for the submitted scope. The latest
+recorded all-task run passed 120/120, and the deployed runtime reached `READY`.
+The distinctions below separate deployed resources and implemented code from
+known evidence limits and opportunities for further improvement.
 
-### Deployed and Verified in AWS
+### Deployed and Verified
 
 - DynamoDB Customers and Orders tables are seeded; persisted records are shown directly in section 11.
 - DynamoDB Workflow State table.
-- Policy-documents S3 bucket contains the seeded policy files shown directly in section 11; versioning and encryption settings still need separate console verification.
+- Policy-documents S3 bucket contains the seeded policy files shown directly in section 11. The template defines versioning and encryption; separate verification of the deployed bucket settings is not included in the captured evidence.
 - S3 Vectors bucket and Returns, Shipping, and Warranty indexes are visible in the AWS Console.
 - Returns vector index overview shows dimension `1024` and cosine distance metric.
 - The Bedrock Knowledge Base overview lists Returns, Shipping, and Warranty as `Available`, each with one data source and zero last-sync warnings.
@@ -1822,15 +1825,15 @@ The project is partially complete. The following status distinctions are importa
 - The configured AgentCore Memory resource was created and reached `ACTIVE`; the console also displays it as `Active`. Memory behavior through a live conversation remains untested.
 - Runtime observability configuration completed for `/aws/bedrock/agentcore/udacity-agentcore` with INFO logging and 100% X-Ray sampling. The all-task check found a recent log stream and one NovaMart trace; later trace searches found two successful traces each for InventoryAgent and PolicyAgent. This sample does not establish ongoing coverage or latency characteristics.
 - AgentCore Gateway deployment was skipped because no Lambda tool function names were configured.
-- The Bedrock console shows the project Guardrail in `Ready` status; this does not verify its behavior on a runtime request.
+- The Bedrock console shows the project Guardrail in `Ready` status. Input smoke cases and an allowed math request provide limited behavior evidence; output PII handling is not covered.
 - CloudFormation shows `AgentCore-udacity-default` and `udacity-agentcore` as `UPDATE_COMPLETE`, and `CDKToolkit` as `CREATE_COMPLETE`.
 - `udacity-agentcore-agentcore-role` is visible in IAM with the `AgentCoreProjectPolicy` inline policy name and Bedrock / Bedrock AgentCore trusted-service principals.
 - CloudWatch log group `/aws/bedrock/agentcore/udacity-agentcore` is visible with a two-week retention setting; the latest all-task check found a recent log stream, though sustained ingestion still needs validation.
-- A Bedrock Guardrail was created through `create_guardrail()` and version `1` was published; the terminal output is included in the Task 3 section. This is not a guardrail behavior or runtime-attachment test.
+- `create_guardrail()` created the Bedrock Guardrail and published version `1`; the terminal output confirms resource creation. Runtime behavior evidence and its limits are described in the Task 3 section.
 - The manual [smoke_guardrail.py](../smoke_guardrail.py) run printed the expected action for five input cases: two ALLOW and three BLOCK. It does not cover output filtering or PII handling, and its printed results are not enforced as process failures.
 - A deployed-runtime invocation of the math scenario returned \$134.96 without guardrail intervention, showing the arithmetic request and its generated answer are both allowed.
 
-### Present in the Repository
+### Implemented in the Repository
 
 - CloudFormation definitions for the S3 policy-document bucket, S3 Vectors bucket, three indexes, AgentCore execution role with its trust and permissions policies, and CloudWatch log group; the template passes `cfn-lint`.
 - AgentCore CLI configuration and CDK scaffold under `agentcore/`, plus the `agentcore_cli.py` helper, runtime staging code, and HTTP entry point. `deploy_to_agentcore_runtime()` configures runtime environment variables, calls the CLI deploy command, reads the runtime ARN, and waits for readiness; the deployment has now completed and the runtime reached `READY`.
@@ -1838,23 +1841,26 @@ The project is partially complete. The following status distinctions are importa
 - Bedrock console configuration and status evidence for the Returns, Shipping, and Warranty Knowledge Bases is documented in section 9; these resources are not defined by the current CloudFormation template.
 - `create_guardrail()` creates or reuses the configured Bedrock Guardrail, sets content, PII, topic, and word policies, and publishes a numbered version. `_apply_guardrail()` attaches configured guardrail identifiers to supported agent models when `build_agent_graph()` constructs the five-agent graph.
 - Python configuration and package code, including `.env` loading for manually configured KB IDs; Inventory, Refund, Policy, and Communication Agent builders and their tools; Workflow State create/read/update helpers with optimistic locking; and the Orchestrator prompt, session helpers, routing tools, and Agent assembly. The Communication Agent context tool normalizes DynamoDB `Decimal` values before returning state; implementation details and validation limits are recorded in sections 7, 10, and 11.
-- Unit-test scaffold and UV dependency management.
+- Task validation checks and uv dependency management.
 - Architecture diagrams and design notes.
 
-### Not Yet Implemented or Verified
+### Known Limitations and Future Improvements
 
-- Broad retrieval relevance/coverage testing and end-to-end routed agent-to-KB integration. The latest all-task check found completed ingestion jobs and retrieved passages from all three KBs, plus one combined Policy Agent result; it does not measure retrieval relevance or answer quality.
-- Complete orchestrator and specialist-agent workflow. The Orchestrator builder and routing tools are implemented, but tool ordering remains prompt-guided; `_require_state` now has a bounded wait for state visibility, and the updated runtime has passed representative CLI smoke requests but has not been verified end-to-end.
-- Broader live invocation coverage and end-to-end worker-routing tests; manual order-status, refund-eligibility, Premium return-policy, and shipping requests succeeded, but do not exercise every route or failure path.
-- Workflow State helpers and the Refund Agent's conditional DynamoDB return mutation exist in source; smoke case D shows one successful update, but automated conditional-write and failure-path tests are still outstanding.
-- Refund smoke cases exercise prompt-level denial and approval with injected Workflow State facts. Focused automated tests, refreshed fixture data, and an end-to-end Inventory-to-Refund workflow test are still outstanding. Workflow State concurrency/TTL behavior also remains untested.
-- Broader guardrail validation: add output-filter and PII block/anonymize cases, make smoke-test failures produce a failing exit status, and test blocking through a running agent model. Current evidence is five manual input-only cases plus one allowed math request/answer through the deployed runtime.
-- Production least-privilege IAM review and any further role separation.
-- Broader runtime telemetry validation across representative requests and agents. Recent evidence includes one log stream and two traces each for InventoryAgent and PolicyAgent, but does not establish sustained coverage or latency characteristics.
-- End-to-end use of the configured AgentCore Memory resource in a live conversation.
-- End-to-end RAG evaluation.
+- **Retrieval quality:** the smoke checks found passages in all three Knowledge Bases and a combined Policy Agent response, but there is no relevance, coverage, or answer-quality evaluation.
+- **Routing guarantees:** the six routing rules are in the Orchestrator prompt. `_require_state` rejects a missing session state, and the Refund route checks for Inventory findings, but a deterministic state machine does not enforce initialization as the first tool call or CommunicationAgent as the last. Earlier X-Ray traces showed brief faults followed by successful retries; their cause was not confirmed.
+- **Workflow coverage:** built-in scenarios and live requests cover representative order-status, refund, policy, and arithmetic paths, not every route or failure case. The Refund Agent's eligibility decision is prompt-guided, and `initiate_refund()` checks that the order exists but does not independently re-evaluate eligibility.
+- **WorkflowState reliability:** version-checked updates are implemented, but automated concurrent-write, conditional-failure, and TTL tests are future work.
+- **Guardrail behavior:** configuration and input smoke cases are documented, and the deployed runtime allowed the math request. Broader output-filter and PII block/anonymize tests remain to be done.
+- **Memory usage:** the Memory resource is `ACTIVE`; using it in a live multi-turn conversation has not been demonstrated.
+- **Observability coverage:** the service map, recent log stream, and representative traces are documented. Longer-running telemetry coverage and broader latency measurements are future work.
+- **Production hardening:** review least-privilege IAM and add any needed role separation before production use.
+- **Optional AgentCore Gateway:** gateway deployment was skipped because no Lambda tool function names were configured.
 
-This project is an **in-progress architecture and infrastructure implementation**, not a completed or production-ready multi-agent application. The diagrams and planned flows describe the target state. They must not be presented as evidence that the full system is already running.
+The project is **complete for the submitted course scope**. The items above are
+known evidence limits and possible follow-up work; they do not mean the
+implementation or deployment is still in progress. Completion does not imply
+production readiness. Diagrams explain the intended flow, while the linked
+screenshots and test results show the specific behavior captured.
 
 ## 18. Interview Talking Points
 
