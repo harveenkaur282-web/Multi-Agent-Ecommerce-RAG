@@ -23,15 +23,18 @@ The orchestrator routes customer requests to specialist agents:
 
 The diagram is an overview of the architecture, not proof that every request follows the same path. See the project report for routing and validation details.
 
-### Quick Links
+### Navigation
 
-- **Validation results (120/120):** [02-tasks-passed-120-of-120.png](./screenshots/02-tasks-passed-120-of-120.png)
-- **Bedrock Knowledge Bases (`Available`):** [03-knowledge-bases-available.png](./screenshots/03-knowledge-bases-available.png)
-- **AgentCore Runtime (`READY`) & Memory (`ACTIVE`):** [04-runtime-deployment-complete.png](./screenshots/04-runtime-deployment-complete.png) | [05-runtime-memory-active.png](./screenshots/05-runtime-memory-active.png)
-- **Bedrock Guardrail (`Ready`, v1):** [06-guardrail-ready.png](./screenshots/06-guardrail-ready.png)
-- **X-Ray Service Map:** [15-xray-service-map-after-built-in-test.png](./screenshots/15-xray-service-map-after-built-in-test.png)
-- **Additional features (governance pipeline, DynamoDB session memory, CloudWatch dashboard, Streamlit UI):** [screenshots/standout-suggestions-implemented/README.md](./screenshots/standout-suggestions-implemented/README.md)
-- **Project report:** [progress-docs/project-report.md](./progress-docs/project-report.md)
+| Area | Code | Evidence / Screenshots |
+|---|---|---|
+| **Multi-agent graph & routing** | [agent_orchestrator.py](./src/multi_agent_ecommerce_rag/agent_orchestrator.py), [config.py](./config.py) | [120/120 validation](./screenshots/02-tasks-passed-120-of-120.png), [demo & test captures](./screenshots/README.md) |
+| **Bedrock Guardrail & AgentCore Runtime** | [agent_orchestrator.py](./src/multi_agent_ecommerce_rag/agent_orchestrator.py), [agentcore_cli.py](./src/multi_agent_ecommerce_rag/agentcore_cli.py) | [Runtime `READY`](./screenshots/04-runtime-deployment-complete.png), [Guardrail v1](./screenshots/06-guardrail-ready.png), [allowed math invoke](./screenshots/09-math-guardrail-allowed.png) |
+| **AgentCore Memory & 3 Knowledge Bases** | [agent_orchestrator.py](./src/multi_agent_ecommerce_rag/agent_orchestrator.py), [bedrock_kb_retrieval.py](./src/multi_agent_ecommerce_rag/bedrock_kb_retrieval.py) | [Memory `ACTIVE`](./screenshots/05-runtime-memory-active.png), [3 KBs `Available`](./screenshots/03-knowledge-bases-available.png) |
+| **Observability & X-Ray tracing** | [agent_orchestrator.py](./src/multi_agent_ecommerce_rag/agent_orchestrator.py), [agent_observability.py](./src/multi_agent_ecommerce_rag/agent_observability.py) | [X-Ray Service Map](./screenshots/15-xray-service-map-after-built-in-test.png), [CloudWatch dashboard](./screenshots/standout-suggestions-implemented/15-cloudwatch-dashboard-complete.png) |
+| **Layered governance & adversarial tests** | [governance.py](./src/multi_agent_ecommerce_rag/governance.py), [smoke_tests/](./smoke_tests/) | [16-case suite](./screenshots/standout-suggestions-implemented/01-governance-16-cases.jpg), [pipeline & kill switch](./screenshots/standout-suggestions-implemented/02-governance-pipeline-demo.jpg), [blocked runtime calls](./screenshots/standout-suggestions-implemented/README.md) |
+| **Persistent DynamoDB session memory** | [session_storage.py](./src/multi_agent_ecommerce_rag/session_storage.py) | [agent-sessions table & recall](./screenshots/standout-suggestions-implemented/13-agent-sessions-explore-items.jpg), [full walkthrough](./screenshots/standout-suggestions-implemented/README.md) |
+| **Streamlit web UI** | [app.py](./app.py) | [Live chat UI](./screenshots/standout-suggestions-implemented/16.2-streamlit-order-status.jpg) |
+| **Infrastructure & full report** | [starter_stack.yaml](./infrastructure/starter_stack.yaml), [tests/test_agent.py](./tests/test_agent.py) | [Project report](./progress-docs/project-report.md) |
 
 ## Implementation
 
