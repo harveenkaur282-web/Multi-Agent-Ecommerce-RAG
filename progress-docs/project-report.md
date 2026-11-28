@@ -9,11 +9,11 @@
 **Stack name:** `udacity-agentcore`  
 **Project name:** `udacity-agentcore`
 
-> **Project status: In progress — not complete.** The three DynamoDB tables, policy-documents S3 bucket, S3 Vectors bucket, three vector indexes, AgentCore IAM role, and CloudWatch log group are visible in the AWS Console. The Bedrock Knowledge Base overview lists Returns, Shipping, and Warranty as `Available`, each with one data source and zero last-sync warnings. Separate screenshots show completed source sync for Returns and Shipping; although the overview shows `-` for Warranty's last-sync date, the later AWS-backed all-task check found a completed ingestion job for all three KBs. Manual boto3 retrieval probes returned 3 Returns, 2 Shipping, and 2 Warranty results for one sample query per domain. These are smoke checks, not a relevance evaluation. Inventory, Refund, and Policy Agent builders, plus Workflow State helpers, are implemented in source. Manual CLI checks cover Inventory lookups, Refund Agent denial/approval paths, and one Policy Agent query across all three knowledge bases. The Policy Agent trace reported all three retrievers responding in 11.8 seconds; captured retrieval output contains interleaved fragments and duplicated content, so answer quality and broader behavior need follow-up. The Communication Agent builder now includes a context tool that JSON-normalizes the full Workflow State. The Orchestrator now has a routing prompt, state helpers, session initialization, four routing tools, and an Agent builder; Task 2 checks reported 40/40 after correcting the test import path. The AgentCore runtime is deployed and `READY`, with Memory `ACTIVE` and CloudWatch/X-Ray settings applied. One live CLI invocation returned a response, and the latest all-task run reported 120/120 points with a recent log stream and one recent trace; broader workflow, retrieval quality, and telemetry coverage remain outstanding.
+> **Project status: In progress — not complete.** The three DynamoDB tables, policy-documents S3 bucket, S3 Vectors bucket, three vector indexes, AgentCore IAM role, and CloudWatch log group are visible in the AWS Console. The Bedrock Knowledge Base overview lists Returns, Shipping, and Warranty as `Available`, each with one data source and zero last-sync warnings. Separate screenshots show completed source sync for Returns and Shipping; although the overview shows `-` for Warranty's last-sync date, the later AWS-backed all-task check found a completed ingestion job for all three KBs. Manual boto3 retrieval probes returned 3 Returns, 2 Shipping, and 2 Warranty results for one sample query per domain. These are smoke checks, not a relevance evaluation. Inventory, Refund, and Policy Agent builders, plus Workflow State helpers, are implemented in source. Manual CLI checks cover Inventory lookups, Refund Agent denial/approval paths, and Policy Agent queries across the knowledge bases. The Policy Agent trace reported all three retrievers responding in 11.8 seconds; captured retrieval output contains interleaved fragments and duplicated content, so answer quality and broader behavior need follow-up. The Communication Agent builder now includes a context tool that JSON-normalizes the full Workflow State. The Orchestrator now has a routing prompt, state helpers, session initialization, four routing tools, and an Agent builder; Task 2 checks reported 40/40 after correcting the test import path. The AgentCore runtime is deployed and `READY`, with Memory `ACTIVE` and CloudWatch/X-Ray settings applied. Several live CLI invocations now demonstrate order-status, refund-eligibility, and policy responses. The latest all-task run reported 120/120 points; subsequent trace searches found two InventoryAgent traces and two PolicyAgent traces. Detailed traces show brief agent `Fault` spans followed by successful retries; a session-initialization race is plausible, though not confirmed by the trace details. The bounded `_require_state` wait has since been deployed, and later CLI smoke requests for order status, refund eligibility, and shipping succeeded. X-Ray map snapshots show zero displayed faults per minute, but their 39–42-minute-old timestamps and aggregate metrics do not confirm whether individual retries have stopped. Broader workflow, retrieval-quality, and telemetry-coverage checks remain outstanding.
 
 > **Task 3 update:** `create_guardrail()` created a Bedrock Guardrail and published version `1`. A separate five-case, input-only smoke test printed `PASS` for two allowed requests and three blocked requests. Output filtering and PII behavior remain unverified. The runtime deployment function has since run successfully; deployment evidence and remaining runtime checks are documented below.
 
-> **Runtime status:** `deploy_to_agentcore_runtime()` configures and invokes the AgentCore CLI. The runtime reached `READY`, and one live CLI invocation successfully returned a customer-facing answer; broader invocation coverage remains outstanding.
+> **Runtime status:** `deploy_to_agentcore_runtime()` configures and invokes the AgentCore CLI. The runtime reached `READY`, and multiple live CLI invocations returned customer-facing answers for order status, refund eligibility, Premium returns, and shipping; broader invocation coverage remains outstanding.
 
 ## 1. Project Overview
 
@@ -1224,9 +1224,9 @@ The test file’s import was corrected to load `multi_agent_ecommerce_rag.agent_
 
 The capture shows the misleading `0/0` output from the first run, followed by the Task 2 checks passing with **40/40 points**. The checks cover agent construction, tool counts, model selection, and the Policy Agent's `ThreadPoolExecutor` use; they do not demonstrate an end-to-end agent workflow. The code diff visible in the screenshot was captured during debugging; only the package import-path correction is retained in the test file.
 
-**Remaining orchestration caveat:** the prompt requires CommunicationAgent to be called last, but that ordering is not enforced by a state-machine guard in the routing code. Session initialization is required for routes by `_require_state`, and the Refund route checks for Inventory findings, but the final-call ordering and full multi-agent sequence still need an integration test.
+**Remaining orchestration caveat:** the prompt requires `initialize_session` first and CommunicationAgent last, but those sequencing rules are not enforced by a state-machine guard in the routing code. Routing tools call `_require_state`, which now waits up to about three seconds for a missing WorkflowState record before raising; the Refund route also checks for Inventory findings. Earlier X-Ray details show a fast initial PolicyAgent/InventoryAgent fault followed by a successful retry; this is consistent with routing starting before session initialization completes, but the trace screenshots do not expose the exception or prove the calls overlapped. The bounded-wait runtime has since been redeployed and representative CLI requests succeeded, but the full sequence and absence of child-span retries still need verification.
 
-The deployed resources and console-created Knowledge Bases are not a complete application. All three KBs are `Available`, and direct `retrieve()` smoke tests returned policy text for one query per domain; the Policy Agent builder has also been manually exercised with one combined query. Broad retrieval evaluation and a live end-to-end Orchestrator workflow remain unverified. The Communication Agent now has a builder and JSON-safe context tool. The AgentCore runtime is deployed and ready, and one live CLI invocation succeeded; active runtime log emission remains unverified.
+The deployed resources and console-created Knowledge Bases are not a complete application. All three KBs are `Available`, and direct `retrieve()` smoke tests returned policy text for one query per domain; the Policy Agent builder has also been manually exercised with one combined query. Broad retrieval evaluation and a live end-to-end Orchestrator workflow remain unverified. The Communication Agent now has a builder and JSON-safe context tool. The AgentCore runtime is deployed and ready, with several successful live CLI requests and recent CloudWatch/X-Ray evidence; broader workflow reliability remains unverified.
 
 ### Task 3 — Bedrock Guardrail Creation and Attachment
 
@@ -1451,6 +1451,28 @@ The CLI invoked the deployed runtime with the question, “What is the return po
 
 ![Continuation of the response, including the printed trace ID](./images/invoke-deployed-runtime-2.png)
 
+#### Additional deployed-runtime smoke tests
+
+Three additional CLI requests exercised common customer-support paths. The order-status query for `ORD-27176` returned a `Delivered` status and order details. The return request for `ORD-27180` was declined because the order was 95 days old, outside the stated 60-day Premium return window; this is a policy response, not evidence that a refund mutation was attempted. The shipping query returned the standard 5–7 business-day estimate and the applicable free-shipping threshold/fee.
+
+![Deployed runtime order-status response for ORD-27176](./images/invoke-order-status.png)
+
+![Deployed runtime explanation declining the out-of-window return for ORD-27180](./images/invoke-refund-eligibility.png)
+
+![Deployed runtime response to a standard-shipping question](./images/invoke-shipping-policy.png)
+
+#### Redeployment and smoke tests after the WorkflowState wait
+
+The later deployment completed after the bounded WorkflowState wait was added. The Gateway step was skipped because no Lambda tool functions were configured; the runtime deployment itself completed. The follow-up CLI requests returned an order-status response for `ORD-27176` (`Delivered`), declined the return request for `ORD-27180` because it was 95 days after purchase and 35 days beyond the Premium 60-day window, and answered that standard shipping takes 5–7 business days. Each invocation printed an X-Ray trace ID. These are successful smoke requests, not proof that the earlier child-span retries have been eliminated.
+
+![Redeployment completed and a post-deployment order-status invocation started](./images/agentcore-redeploy-complete.png)
+
+![Post-deployment order-status response for ORD-27176 with its X-Ray trace ID](./images/invoke-order-status-redeploy.png)
+
+![Post-deployment refund-eligibility response for ORD-27180](./images/invoke-refund-eligibility-redeploy.png)
+
+![Post-deployment standard-shipping response and X-Ray trace ID](./images/invoke-shipping-policy-redeploy.png)
+
 ## 12. Design Decisions and Tradeoffs
 
 ### Decision Log So Far
@@ -1595,7 +1617,7 @@ Additional controls should include:
 
 ## 15. Observability
 
-The infrastructure creates a CloudWatch Logs log group for AgentCore. An AgentCore Runtime has now been deployed and reached `READY`, and live CLI invocations have returned responses. `configure_observability()` applied CloudWatch and X-Ray settings through the AgentCore helper: the deployment output reported the configured log group, 100% X-Ray sampling, and Transaction Search enabled. The later AWS-backed all-task run found a recent agent log stream and one NovaMart trace in the last six hours. This confirms telemetry arrived during the sampled period, but does not establish complete coverage across requests or agents. The CloudFormation template itself does not configure X-Ray infrastructure.
+The infrastructure creates a CloudWatch Logs log group for AgentCore. An AgentCore Runtime has now been deployed and reached `READY`, and live CLI invocations have returned responses. `configure_observability()` applied CloudWatch and X-Ray settings through the AgentCore helper: the deployment output reported the configured log group, 100% X-Ray sampling, and Transaction Search enabled. The all-task run found a recent agent log stream and one NovaMart trace in the last six hours; subsequent CloudWatch trace searches retrieved two traces each for `InventoryAgent` and `PolicyAgent`. This confirms telemetry arrived for these sampled requests, but does not establish complete coverage across requests or agents. The CloudFormation template itself does not configure X-Ray infrastructure.
 
 ### CloudWatch Log Group
 
@@ -1649,6 +1671,48 @@ Useful operational measurements include:
 | Retry rate | Shows upstream instability |
 | Escalation rate | Measures unresolved or low-confidence requests |
 | Conditional-write conflict rate | Shows concurrent workflow-state contention |
+
+### X-Ray service map and agent traces
+
+The CloudWatch X-Ray service-map captures show the Orchestrator connected to remote agents and Knowledge Base services. The later trace searches were filtered to `InventoryAgent` and `PolicyAgent`; each returned two successful traces from the selected one-hour window. The console reported average response times of 26.87 seconds for InventoryAgent and 26.05 seconds for PolicyAgent. These are small-sample observations, not latency benchmarks.
+
+![X-Ray service map with PolicyAgent activity visible](./images/xray-service-map-policy-agent.png)
+
+![X-Ray service map with InventoryAgent activity visible](./images/xray-service-map-inventory-agent.png)
+
+![Overview of the connected Orchestrator, agent, and Knowledge Base services](./images/xray-service-map-overview.png)
+
+![InventoryAgent trace search showing two successful traces](./images/xray-inventory-agent-traces.png)
+
+![PolicyAgent trace search showing two successful traces](./images/xray-policy-agent-traces.png)
+
+#### Trace finding: fast faults followed by successful retries
+
+The detailed traces show successful overall requests that contain a short-lived failed agent attempt before a successful retry. In the PolicyAgent trace, `initialize_session` completed successfully in 98 ms, the first PolicyAgent span faulted after 97 ms, and the next PolicyAgent span completed in 11.11 seconds. The policy searches and CommunicationAgent spans shown in the trace completed successfully. In the InventoryAgent trace, `initialize_session` completed in 116 ms, the first InventoryAgent span faulted after 115 ms, and its retry completed in 6.28 seconds; the order-status, customer-tier, and CommunicationAgent spans shown also completed successfully.
+
+These captures establish the observed fault-and-retry pattern, not the underlying exception. The timing and code path make an initialization race a plausible explanation: the Orchestrator prompt asks the model to call `initialize_session` first, while each routing tool independently calls `_require_state`, which raises when the session state does not yet exist. If a route starts before initialization has finished, it can fail and then succeed on retry. The trace list does not expose the exception detail or prove that the calls overlapped, so this remains a diagnosis to verify rather than a confirmed root cause. The successful root spans and the 120/120 configuration score do not mean every child span succeeded on its first attempt.
+
+![PolicyAgent trace showing initialization, a 97 ms fault, and an 11.11 s successful retry](./images/xray-policy-agent-fault-retry-1.png)
+
+![PolicyAgent trace details showing the fault/retry spans and successful downstream policy and communication spans](./images/xray-policy-agent-fault-retry-2.png)
+
+![InventoryAgent trace showing initialization, a 115 ms fault, and a 6.28 s successful retry](./images/xray-inventory-agent-fault-retry.png)
+
+#### Additional CloudWatch trace-map captures
+
+These map screenshots show the Orchestrator connected to the Inventory, Policy, Refund, Communication, and Knowledge Base nodes. The list view reports eight nodes and average latencies of 25.65 s for NovaMart-Orchestrator, 11.74 s for PolicyAgent, 7.64 s for RefundAgent, 5.99 s for InventoryAgent, 5.82 s for CommunicationAgent, and 378–454 ms for the three Knowledge Bases. The displayed `Faults (5xx)` rate is `0.00/min` for each node in that view.
+
+The map screenshots show “Last updated 39–42 minutes ago.” Their aggregate, point-in-time metrics are useful topology and health evidence, but may predate the post-deployment requests and do not prove that detailed traces no longer contain retries.
+
+![CloudWatch trace map showing connected agents and Knowledge Base nodes](./images/xray-trace-map-redeploy-1.png)
+
+![CloudWatch trace map with the InventoryAgent and CommunicationAgent paths visible](./images/xray-trace-map-redeploy-2.png)
+
+![CloudWatch trace map showing the expanded service topology](./images/xray-trace-map-redeploy-3.png)
+
+![CloudWatch trace-map node list with average latency and displayed fault rates](./images/xray-trace-map-node-summary-redeploy.png)
+
+**Mitigation deployed; trace verification pending:** I updated `_require_state` to retry the WorkflowState read up to 10 times, sleeping 0.3 seconds between reads, before raising the existing missing-state error. This gives `initialize_session` time to finish if the model starts a routing tool at nearly the same time. It does not force tool-call order or confirm the suspected race, and it will still raise if initialization fails or the record is not visible within the wait window. The runtime has since been redeployed and the representative CLI requests succeeded. I still need to inspect fresh, request-specific traces for the fast fault/retry pattern; if a fault remains, I will inspect its exception details and associated logs before attributing it to a different cause.
 
 ## 16. Testing Strategy
 
@@ -1732,7 +1796,7 @@ The project is partially complete. The following status distinctions are importa
 - AgentCore Runtime `udacity_agentcore_runtime` was deployed to the `default` target in stack `AgentCore-udacity-default`; the CLI output confirms the runtime reached `READY`. A later live CLI invocation successfully returned a Premium return-policy answer, documented below.
 - The AgentCore console lists the deployed runtime; its usage panel showed no activity in the selected last-24-hours window at capture time. A later CLI invocation successfully returned a Premium return-policy answer, as shown below.
 - The configured AgentCore Memory resource was created and reached `ACTIVE`; the console also displays it as `Active`. Memory behavior through a live conversation remains untested.
-- Runtime observability configuration completed for `/aws/bedrock/agentcore/udacity-agentcore` with INFO logging and 100% X-Ray sampling. The latest all-task check found a recent log stream and one NovaMart trace in the last six hours; ongoing coverage and trace quality are not evaluated.
+- Runtime observability configuration completed for `/aws/bedrock/agentcore/udacity-agentcore` with INFO logging and 100% X-Ray sampling. The all-task check found a recent log stream and one NovaMart trace; later trace searches found two successful traces each for InventoryAgent and PolicyAgent. This sample does not establish ongoing coverage or latency characteristics.
 - AgentCore Gateway deployment was skipped because no Lambda tool function names were configured.
 - The Bedrock console shows the project Guardrail in `Ready` status; this does not verify its behavior on a runtime request.
 - CloudFormation shows `AgentCore-udacity-default` and `udacity-agentcore` as `UPDATE_COMPLETE`, and `CDKToolkit` as `CREATE_COMPLETE`.
@@ -1755,13 +1819,13 @@ The project is partially complete. The following status distinctions are importa
 ### Not Yet Implemented or Verified
 
 - Broad retrieval relevance/coverage testing and end-to-end routed agent-to-KB integration. The latest all-task check found completed ingestion jobs and retrieved passages from all three KBs, plus one combined Policy Agent result; it does not measure retrieval relevance or answer quality.
-- Complete orchestrator and specialist-agent workflow. The Orchestrator builder and routing tools are implemented, but the Communication-last rule is prompt-guided rather than programmatically enforced, and no end-to-end run has verified the full worker sequence.
-- Broader live invocation coverage and end-to-end worker-routing tests; one CLI invocation succeeded, but does not exercise every route.
+- Complete orchestrator and specialist-agent workflow. The Orchestrator builder and routing tools are implemented, but tool ordering remains prompt-guided; `_require_state` now has a bounded wait for state visibility, and the updated runtime has passed representative CLI smoke requests but has not been verified end-to-end.
+- Broader live invocation coverage and end-to-end worker-routing tests; manual order-status, refund-eligibility, Premium return-policy, and shipping requests succeeded, but do not exercise every route or failure path.
 - Workflow State helpers and the Refund Agent's conditional DynamoDB return mutation exist in source; smoke case D shows one successful update, but automated conditional-write and failure-path tests are still outstanding.
 - Refund smoke cases exercise prompt-level denial and approval with injected Workflow State facts. Focused automated tests, refreshed fixture data, and an end-to-end Inventory-to-Refund workflow test are still outstanding. Workflow State concurrency/TTL behavior also remains untested.
 - Broader guardrail validation: add output-filter and PII block/anonymize cases, make smoke-test failures produce a failing exit status, and verify guardrail enforcement through a running agent model. Current evidence is limited to five manual input-only cases.
 - Production least-privilege IAM review and any further role separation.
-- Broader runtime telemetry validation across representative requests and agents. The latest check found one recent log stream and one trace, but does not establish sustained coverage or trace quality.
+- Broader runtime telemetry validation across representative requests and agents. Recent evidence includes one log stream and two traces each for InventoryAgent and PolicyAgent, but does not establish sustained coverage or latency characteristics.
 - End-to-end use of the configured AgentCore Memory resource in a live conversation.
 - End-to-end RAG evaluation.
 

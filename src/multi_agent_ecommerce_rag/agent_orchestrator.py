@@ -885,6 +885,13 @@ def build_orchestrator_agent(
 
     def _require_state(session_id: str, customer_id: str = "") -> dict:
         state = _read_workflow_state(session_id)
+        # initialize_session may still be running if the model called both tools
+        # at once, so wait up to ~3 seconds for the record to appear.
+        for _ in range(10):
+            if state:
+                break
+            time.sleep(0.3)
+            state = _read_workflow_state(session_id)
         if not state:
             raise ValueError(
                 f"WorkflowState missing for session {session_id}. "

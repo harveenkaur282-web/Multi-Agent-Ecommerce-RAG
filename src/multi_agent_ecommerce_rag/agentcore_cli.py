@@ -35,6 +35,7 @@ Prerequisites (see README): Node.js 20+, `npm install -g @aws/agentcore@0.30.0`,
 import json
 import os
 import shutil
+import stat
 import subprocess
 import sys
 
@@ -223,7 +224,13 @@ def stage_runtime_code() -> str:
         raise FileNotFoundError(f"Cannot stage runtime code, missing: {missing}")
 
     if os.path.isdir(RUNTIME_CODE_DIR):
-        shutil.rmtree(RUNTIME_CODE_DIR)
+        def _retry_readonly_cleanup(func, path, error):
+            if not isinstance(error, PermissionError):
+                raise error
+            os.chmod(path, stat.S_IREAD | stat.S_IWRITE)
+            func(path)
+
+        shutil.rmtree(RUNTIME_CODE_DIR, onexc=_retry_readonly_cleanup)
     os.makedirs(RUNTIME_CODE_DIR)
 
     for path in RUNTIME_PROJECT_FILES:
