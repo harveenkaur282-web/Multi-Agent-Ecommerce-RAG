@@ -4,12 +4,8 @@ NovaMart is an AWS-backed customer-support project. An Orchestrator delegates
 requests to specialist Strands agents, keeps shared session context in
 DynamoDB, and retrieves policy information from three Knowledge Bases.
 
-> **Latest recorded status (2026-11-28):** The five-agent implementation is in
-> place, the AgentCore Runtime was reported `READY`, and the recorded all-task
-> check scored 120/120. These checks cover configuration and sample scenarios;
-> they are not a production-readiness guarantee. Routing reliability, retrieval
-> quality, and sustained telemetry still need broader evaluation. See the
-> [project report](./progress-docs/project-report.md) for details.
+Checkout the 
+> [project report](./progress-docs/project-report.md) for all the steps and corresponding screenshots.
 
 ## Implementation
 
