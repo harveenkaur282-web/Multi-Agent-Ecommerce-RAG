@@ -127,3 +127,17 @@ The service map was captured after redeployment and three CLI invocations and sh
 This separate service-map capture was taken after running the built-in test command and shows the client connected through the Orchestrator to the worker agents and Knowledge Base nodes.
 
 ![X-Ray service map captured after the built-in test run](./15-xray-service-map-after-built-in-test.png)
+
+### Standout suggestions implemented: adversarial guardrail validation & layered governance
+
+See [standout-suggestions-implemented/README.md](./standout-suggestions-implemented/README.md) for full details. These captures document the 16-case Bedrock Guardrail suite, the layered governance pipeline demo (`RateLimiter`, `KillSwitch`, `AuditLog`, `MetricsDashboard`), and three live adversarial invocations blocked by the deployed AgentCore Runtime.
+
+![16-case Bedrock Guardrail suite](./standout-suggestions-implemented/01-governance-16-cases.jpg)
+
+![Layered governance pipeline demo](./standout-suggestions-implemented/02-governance-pipeline-demo.jpg)
+
+![Deployed runtime blocking competitor mention](./standout-suggestions-implemented/03-runtime-blocked-competitor.png)
+
+![Deployed runtime blocking legal threat](./standout-suggestions-implemented/04-runtime-blocked-legal-threat.png)
+
+![Deployed runtime blocking prompt injection](./standout-suggestions-implemented/05-runtime-blocked-prompt-injection.png)

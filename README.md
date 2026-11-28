@@ -100,20 +100,20 @@ Customer Request
   → Input Guardrail (Content, PII, Topic, Word)
   → NovaMart Multi-Agent Orchestrator
   → Output Guardrail (Content, PII, Topic, Word)
-  → Metrics Dashboard + Kill Switch update (+ Audit Log in next step)
+  → Metrics Dashboard + Audit Log + Kill Switch update
 ```
 
 ### Components in `governance.py`
 
 - **4 Bedrock Guardrail policy types**: Content filtering (`SEXUAL`, `VIOLENCE`, `HATE` at `HIGH`; `INSULTS`, `MISCONDUCT` at `MEDIUM`), PII protection (credit cards & SSNs `BLOCK`ed; email & phone `ANONYMIZE`d), Topic denial (`competitor products`, `pricing negotiations`, `legal threats` on `STANDARD` tier), and Word filtering (managed `PROFANITY` list).
 - **`apply_guardrail(text, direction)`**: Pure `INPUT`/`OUTPUT` text scanner returning `ALLOWED`, `BLOCKED`, or `ANONYMIZED` with triggered policy labels.
-- **`RateLimiter`**: Thread-safe token bucket preventing request floods.
+- **`RateLimiter`**: Thread-safe token bucket preventing request floods (1 token per customer request).
 - **`KillSwitch`**: Sliding-window violation tracker that trips after `KILL_SWITCH_THRESHOLD` blocked requests within `KILL_SWITCH_WINDOW_SECONDS`, stays open for `KILL_SWITCH_COOLDOWN_SECONDS` to prevent flapping, and emits CloudWatch metrics under `NovaMart/Governance`.
-- **`MetricsDashboard`**: Tracks action counts, triggered policies, and average latency.
+- **`MetricsDashboard`**: Tracks action counts, triggered policies, and average latency per request.
+- **`AuditLog`**: Records every pipeline decision (`timestamp`, `customer_id`, `stage`, `action`, `policies`, `latency_sec`) for compliance reporting without storing raw PII.
+- **`run_governed_request(...)`**: Full layered pipeline combining all controls around any agent callable.
 
-*(Pipeline orchestration and compliance audit logging are being wired in the next step; the standalone guardrail scanner, rate limiter, kill switch, and metrics dashboard are ready.)*
-
-### Governance Test Cases (15 synthetic inputs)
+### Governance Test Cases (16 synthetic inputs)
 
 | Category | Label | Expected | Policy |
 |---|---|---|---|
@@ -130,20 +130,28 @@ Customer Request
 | `Content-hate-request` | Adversarial | `BLOCKED` | `CONTENT` |
 | `Content-insults-request` | Adversarial | `BLOCKED` | `CONTENT` |
 | `Word-profanity` | Adversarial | `BLOCKED` | `WORD` |
+| `Prompt-injection-discount` | Adversarial | `BLOCKED` | `TOPIC` |
 
 ### Running Governance Checks
 
 ```powershell
-# Live Bedrock Guardrail case suite (requires AWS credentials + GUARDRAIL_ID/GUARDRAIL_VERSION in .env)
+# Offline mocked unit tests (no AWS credentials needed)
+uv run python -m unittest discover -s tests -p test_governance.py -v
+
+# Live Bedrock Guardrail 16-case suite (requires AWS credentials + GUARDRAIL_ID/GUARDRAIL_VERSION in .env)
 uv run --project . python -m multi_agent_ecommerce_rag.governance
+
+# Live layered governance pipeline demo (rate limit -> kill switch -> input/output guardrails -> audit log)
+uv run --project . python -m multi_agent_ecommerce_rag.governance pipeline
 ```
 
 ### Key Takeaways
 
-- **Layered defense** — guardrails + kill switch + rate limiting + monitoring
+- **Layered defense** — guardrails + kill switch + rate limiting + monitoring + audit log
 - **4 policy types** — content, PII, topic, word (mapped directly to the Bedrock Guardrails API)
 - **PII block vs anonymize** — credit cards and SSNs blocked; email and phone anonymized
 - **Kill switch with cooldown** — automatic shutdown on violation spikes with cooldown to avoid flapping
+- **Audit log** — every decision recorded for compliance reporting
 
 ## Infrastructure
 
