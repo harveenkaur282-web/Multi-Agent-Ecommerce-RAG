@@ -178,6 +178,7 @@ resolved versions. After changing dependencies, run `uv lock` and `uv sync`.
 | `agentcore/` | AgentCore CLI configuration and CDK deployment scaffold |
 | `diagrams/` | Architecture and request-flow diagrams |
 | `src/multi_agent_ecommerce_rag/` | Packaged Python implementation of the agents, tools, and runtime entry point |
+| `smoke/` | Manual smoke-test scripts for Refund Agent and Guardrail checks |
 | `tests/` | Project and AWS-backed validation checks |
 | `progress-docs/` | Project report and deployment evidence |
 | `agents&tools_reference.md` | Agent graph and role reference |
