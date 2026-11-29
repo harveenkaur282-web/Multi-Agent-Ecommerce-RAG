@@ -2240,6 +2240,104 @@ Validate tool inputs, validate tool outputs against a schema, require authorizat
 
 Measure answer correctness, source grounding, policy accuracy, refusal quality, latency, cost, retry rate, escalation rate, tool failures, and customer satisfaction. Infrastructure metrics alone do not prove that responses are correct.
 
+---
+
+### Agentic AI & Multi-Agent Design ("Why This, Why That?")
+
+#### Why use an Orchestrator-Workers pattern instead of a peer-to-peer swarm or a single mega-agent?
+- **Vs. one mega-agent:** Putting 10+ tools (DynamoDB writes, 3 KB retrievers, refund mutations, customer tone rules) into one huge prompt hurts tool-selection accuracy, makes permissions overly broad (the response writer shouldn't be able to mutate orders), and forces you to use an expensive model for simple routing.
+- **Vs. peer-to-peer / swarm:** In customer support, auditability and ordering matter. An orchestrator gives one central place to enforce rules (for example, always gather verified order facts before evaluating a refund) and makes X-Ray traces easy to read (`Orchestrator -> Worker`).
+
+#### Why use Claude Haiku 4.5 for the Orchestrator and Claude Sonnet 4.5 for the workers?
+Routing is a fast classification and tool-dispatch job, so Haiku 4.5 keeps routing latency and cost low. The workers do harder reasoning (synthesizing passages from three Knowledge Bases, checking return eligibility against dates and tiers, or writing empathetic replies), where Sonnet 4.5 gives noticeably better accuracy and instruction following.
+
+#### Why are the temperatures different across agents (`0.0`, `0.1`, `0.2`, `0.3`)?
+- **`0.0` (Orchestrator & KB Retrievers):** Routing and query-to-KB retrieval should be deterministic; randomness here causes skipped steps or inconsistent tool calls.
+- **`0.1` (InventoryAgent & RefundAgent):** Almost deterministic, because order facts and 30/60-day refund eligibility decisions should not vary from run to run.
+- **`0.2` (PolicyAgent coordinator):** Slight flexibility to synthesize passages cleanly into readable prose while staying grounded.
+- **`0.3` (CommunicationAgent):** Warm, natural customer-facing phrasing without sounding robotic, while still bound by the facts in `WorkflowState`.
+
+#### Why did you separate `InventoryAgent` from `RefundAgent`? Couldn't one agent look up the order AND approve the refund?
+Separating fact-gathering from decision/mutation is a deliberate safety boundary. `InventoryAgent` is read-only and never decides eligibility. `RefundAgent` cannot mutate an order without first reading verified facts from `WorkflowState` (and `route_to_refund_agent` refuses to start if `inventory_agent` findings are missing). In production, this also lets you assign read-only IAM permissions to Inventory and tighter write permissions only to Refund.
+
+#### Why do tool docstrings matter so much in Strands Agents?
+The LLM never sees the Python body of a `@tool` function—it only sees the function name, parameter names/types, and the docstring. A vague docstring leads to wrong arguments or wrong routing decisions (for example, calling `PolicyAgent` for "am I a premium customer?" instead of `InventoryAgent`).
+
+#### What happens if the Orchestrator calls `initialize_session` and `route_to_inventory_agent` in the same parallel tool-call turn?
+That actually showed up in our X-Ray traces as a brief initial `Fault` followed by a retry! Modern Claude models sometimes emit multiple tool calls in one turn, so the routing tool can read `WorkflowState` milliseconds before `initialize_session` finishes writing it. Adding a bounded retry in `_require_state` (up to 10 reads spaced 0.3s apart, ~3s total) solved the race without masking genuinely missing sessions.
+
+---
+
+### RAG & S3 Vectors ("Why This, Why That?")
+
+#### Why build three separate Knowledge Bases and query them in parallel with `ThreadPoolExecutor` instead of putting all policies into one Knowledge Base?
+- **Domain isolation & ownership:** Returns, Shipping, and Warranty policies change on different schedules and can be synced or updated independently without re-indexing everything.
+- **Better recall on multi-domain questions:** A single top-K search over one combined index can fill all K slots with Returns chunks and crowd out a relevant Warranty clause. Running three domain retrievers concurrently (`ThreadPoolExecutor(max_workers=3)` + `as_completed()`) guarantees every domain gets a dedicated retrieval pass in roughly the latency of the slowest single KB (~11.8s) instead of 3x sequential time.
+- **Tradeoff:** Three KBs cost more LLM/retrieval calls per policy question (which is why `PolicyAgent` averaged ~17s on our CloudWatch dashboard). If traffic grew high, a lightweight classifier could skip irrelevant KBs instead of always fanning out to all three.
+
+#### Why S3 Vectors instead of OpenSearch Serverless or Pinecone?
+S3 Vectors is serverless, has no always-on cluster or OCU minimum cost (OpenSearch Serverless has a high baseline hourly cost even at zero traffic), integrates natively with Bedrock Knowledge Bases, and fits a small-to-medium policy corpus with cosine similarity on 1024-dim `amazon.titan-embed-text-v2:0` embeddings.
+
+#### Why is `AMAZON_BEDROCK_TEXT` marked as a non-filterable metadata key on the S3 Vector indexes?
+Bedrock stores the raw chunk text inside `AMAZON_BEDROCK_TEXT` metadata. S3 Vectors enforces size limits on filterable metadata, and you never run exact metadata filters on full paragraph text anyway—you search by vector similarity and return the chunk text. Marking it non-filterable avoids index creation/ingestion failures.
+
+---
+
+### Memory & State ("Simple But Confusing Questions")
+
+#### You have THREE memory/state stores (`WorkflowStateTable`, `agent-sessions`, and AgentCore Memory). Aren't they duplicates?
+No—each solves a different job in a three-tier memory model:
+1. **`WorkflowStateTable` (DynamoDB):** A structured *within-turn scratchpad* shared across worker agents (stores `inventory_agent`, `policy_agent`, `refund_agent`, `communication_agent` with optimistic locking). It is not a chat transcript.
+2. **`agent-sessions` (`DynamoDbSessionStorage`):** Exact, ordered *turn-by-turn conversation history* for the Orchestrator across process restarts (7-day TTL). Reloading it cut a resumed follow-up from `36.9s` down to `5.6s` because the agent didn't have to re-query `InventoryAgent`.
+3. **AgentCore Memory (`SESSION_SUMMARY`):** Cloud-managed *long-term semantic summaries* extracted asynchronously across sessions (7-day expiry).
+
+#### Why use optimistic locking (`expected_version`) in `WorkflowStateTable`?
+If two workers read version `1` and both write back, a blind `put_item` silently overwrites the first worker's result (lost update). Using a DynamoDB `ConditionExpression` (`version = :expected`) forces the second write to fail on a version mismatch so it can re-read the latest state and retry cleanly.
+
+#### In `agent-sessions`, why zero-pad message sort keys (`MSG#OrchestratorAgent#00000001`) and store a JSON `payload` string?
+- **Zero-padding:** DynamoDB sorts string sort keys lexicographically (`"10"` would come before `"2"` without padding). Padding to 8 digits ensures `Query` with `ScanIndexForward=True` always returns turns in exact chronological order.
+- **JSON `payload`:** DynamoDB rejects Python `float` values and returns numbers as `Decimal`. Storing the Strands dataclass dict as a JSON string avoids `Decimal` conversion bugs and preserves nested tool-use blocks cleanly.
+
+#### What was the stale `WorkflowState` bug you caught while testing the Streamlit UI?
+When all 4 prompts reused the same `session_id` (`edb07eb1`) and the Guardrail blocked a competitor question in `4.4s`, `CommunicationAgent` never ran for that turn—but `run_serve()` fell back to `state.get('communication_agent')` and returned the *previous* turn's `$134.96` reply instead of the blocked message. The clean production fix is either checking whether `WorkflowState.version` incremented during the current turn before reading `communication_agent`, or scoping `WorkflowState` per request ID while keeping `agent-sessions` per conversation ID.
+
+---
+
+### Safety, Guardrails & Governance
+
+#### Why put `RateLimiter`, `KillSwitch`, `MetricsDashboard`, and `AuditLog` in `run_governed_request()` instead of inside `apply_guardrail()`?
+Because one customer request triggers **two** guardrail calls (`INPUT` and `OUTPUT`). If rate limiting and metrics lived inside `apply_guardrail()`, every customer request would consume 2 tokens and double-count metrics, and rapid test suites would flake with `RATE_LIMITED`. Keeping `apply_guardrail()` as a pure text scanner separates "is this text safe?" from "should this request run?".
+
+#### Why does `KillSwitch` have a `cooldown_seconds`?
+Without a cooldown, as soon as one old violation slides out of the 60-second window, the switch flips back off, lets one more bad request through, and immediately trips again ("flapping"). A fixed cooldown (120s) holds the circuit open cleanly and then resets `violations` once the window clears.
+
+#### Why use Bedrock Guardrail `STANDARD` tier + `crossRegionConfig` instead of Classic tier?
+On the Classic tier, the `pricing negotiations` denied topic caused a false positive on the legitimate discount math question (*"How much would 5 items at $29.99 be with a 10% discount?"*). Switching `topicPolicyConfig` to `STANDARD` tier with `us.guardrail.v1:0` and explicitly excluding discount calculations on already-stated prices allowed `$134.96` through while still blocking haggling, competitor comparisons, and legal threats.
+
+#### Why `BLOCK` credit cards and SSNs, but `ANONYMIZE` email addresses and phone numbers?
+Customers legitimately include their email or phone number when asking for order updates—blocking the whole message hurts UX, whereas masking it (`{EMAIL}`, `{PHONE}`) protects PII while still answering the request. Credit card numbers and SSNs should never be sent in support chat at all, so they are hard-blocked.
+
+#### What does "fail closed" mean in `governance.py`?
+If `apply_guardrail()` hits a Bedrock `ClientError`, missing `GUARDRAIL_ID`, or an unrecognized guardrail action, it raises an error or returns `BLOCKED` (`text=None`) instead of defaulting to `ALLOWED`. In security-sensitive paths, a broken check must never turn into an automatic pass.
+
+---
+
+### Observability & System Design at Scale
+
+#### What is the difference between CloudWatch Logs, CloudWatch Metrics, and AWS X-Ray?
+- **Logs** (`/aws/bedrock/agentcore/...`): detailed text/JSON events for debugging what happened inside a specific call.
+- **Metrics** (`NovaMart/Agents`, `NovaMart/Governance`): lightweight numeric time series (`Sum`, `Average`, `p95`) built for fast dashboards and automated CloudWatch Alarms.
+- **X-Ray** (Service Map & Traces): end-to-end distributed request flow showing *which* downstream node (`InventoryAgent`, `PolicyAgent`, `KnowledgeBase:*`) caused latency or faults.
+
+#### Why emit custom CloudWatch Metrics instead of just querying Logs Insights?
+Logs Insights scans log groups on demand (slower and billed per GB scanned) and cannot directly trigger CloudWatch Alarms. Custom metrics with namespaces and dimensions (`AgentType`, `Action`) render dashboards in milliseconds and wire straight into alarms (e.g., alerting immediately when `KillSwitchTriggered >= 1`). Wrapping `put_metric_data` in `try/except` ensures monitoring never breaks user traffic.
+
+#### End-to-end latency is 15-29 seconds right now. How would you redesign this for 10,000 concurrent users?
+1. **Stream responses:** Stream tokens from `CommunicationAgent` (SSE/WebSockets) so Time-to-First-Token drops from ~20s to ~2-3s.
+2. **Replace LLM hops with deterministic code where possible:** Simple order-status lookups, account-tier checks, and arithmetic don't need 3 sequential LLM calls—route them with a fast intent classifier or deterministic tool handler, saving both latency and ~60% of token cost.
+3. **Cache hot policy answers:** Policy documents rarely change; caching common shipping/returns/warranty answers (or semantic caching in Redis/ElastiCache) avoids repeating 3-KB RAG fan-outs (~17s) for identical questions.
+4. **Enforce routing in code + separate IAM roles per agent:** Replace prompt-only ordering with an explicit state machine (e.g., Strands Graph / Step Functions), split IAM roles per agent for least privilege, and add CloudWatch Alarms + dead-letter queues for failed refund mutations.
+
 ## 19. Intended Agent Architecture Diagrams
 
 These diagrams communicate the target design; they are not deployment evidence or screenshots of a running agent application. Implementation and AWS console evidence now appears inline with the corresponding project step above.
