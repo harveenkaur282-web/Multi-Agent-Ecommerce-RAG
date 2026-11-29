@@ -283,7 +283,26 @@ uv run --project . python -m multi_agent_ecommerce_rag.governance pipeline
 uv run --with streamlit streamlit run app.py
 ```
 
-When finished experimenting, run `uv run python infrastructure/cleanup.py` and delete the `agent-sessions` table if created to avoid ongoing AWS charges.
+### 8. Cleanup (Tear Down All AWS Resources)
+
+To remove every AWS resource created by this project in dependency order (Knowledge Bases, AgentCore Runtime and Memory, Bedrock Guardrail, S3 buckets and object versions, S3 Vectors, CloudFormation stack, IAM roles, CloudWatch log groups, and X-Ray Transaction Search):
+
+```powershell
+# Preview what will be deleted (dry run)
+uv run python infrastructure/cleanup.py
+
+# Delete all core project resources and disable CloudWatch Transaction Search
+uv run python infrastructure/cleanup.py --yes --disable-transaction-search
+
+# Delete the optional DynamoDB session table and CloudWatch dashboard if created
+aws dynamodb delete-table --table-name agent-sessions --region us-east-1
+aws cloudwatch delete-dashboards --dashboard-names NovaMart-MultiAgent-Observability --region us-east-1
+
+# Re-run dry run to confirm nothing remains
+uv run python infrastructure/cleanup.py
+```
+
+After cleanup completes, clear the resource IDs in your local `.env`.
 
 ## Project Layout
 
@@ -300,6 +319,7 @@ When finished experimenting, run `uv run python infrastructure/cleanup.py` and d
 | `tests/` | Project and AWS-backed validation checks |
 | `progress-docs/` | Project report and deployment evidence |
 | `agents&tools_reference.md` | Agent graph and role reference |
+| `udacity_aws_certificate.pdf` | Verified Udacity Future AWS Agent Engineer Nanodegree certificate |
 | `pyproject.toml`, `uv.lock` | Project metadata and uv dependency lock |
 
 ### Source paths used by this repository
@@ -322,3 +342,10 @@ little different. There isn't a separate flat copy.
 ## Project Report
 
 - [Complete project report](./progress-docs/project-report.md)
+
+## Certificate
+
+Completed as part of the **Udacity Future AWS Agent Engineer** Nanodegree program:
+
+- [Verified Nanodegree Certificate (PDF)](./udacity_aws_certificate.pdf)
+- [Verify on Udacity](https://www.udacity.com/certificate/e/bc33a62e-900d-11f1-b9a1-8f9b94741621)
